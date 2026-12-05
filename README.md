@@ -13,3 +13,7 @@ python3 -m http.server 8197
 ```
 
 Then open http://localhost:8197/ in your browser.
+
+## Deploy
+
+Cloudflare Pages: production branch `main`, build command `sh build.sh`, output directory `dist`. The game uses vendored ES modules and needs no server-side runtime.

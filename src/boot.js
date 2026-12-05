@@ -19,6 +19,12 @@ const ui=new Interface(model,display,(key,value)=>{
   scene?.explore(enabled,overview);
 });
 audio.setVolume(ui.settings.volume/100,ui.settings.mute);
+// Keep interface feedback separate from the spatial sounds of physical tools.
+document.getElementById('game').addEventListener('click',event=>{
+  const button=event.target.closest('button');
+  if(!button||button.disabled||button.id==='perform'||button.id==='retry'||ui.settings.mute)return;
+  void audio.start().then(()=>audio.event('ui')).catch(console.error);
+});
 performance.mark('cask:ledger-ready');
 window.addEventListener('pagehide',()=>model.checkpoint());
 window.addEventListener('blur',()=>model.release());
