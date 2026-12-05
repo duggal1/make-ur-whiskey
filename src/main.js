@@ -112,6 +112,7 @@ function failure(error){
     if(key==='hdr')gpu.setHDR(value);
     if(key==='fps')gpu.setFPS(value);
     if(key==='inspect')director.inspect(value);
+    if(key==='tableOrbit')director.tastingOrbit(value);
   }
   function explore(enabled,overview){
     director.explore(enabled,overview);
@@ -122,6 +123,7 @@ function failure(error){
   gpu.setHDR(ui.settings.hdr);
   gpu.setFPS(ui.settings.fps);
   if(ui.exploring)explore(true,true);
+  if(ui.freePlaying&&!ui.exploring)director.tastingOrbit(true);
 
   function microscope(){
     return forge.asset('Yeast viewing lens',g=>{
@@ -351,10 +353,11 @@ function failure(error){
         break;
       }
       case 8:{
-        const tipping=model.held==='pour';
-        pour=tipping&&model.transferLead>=.65?.83:0;
-        const swirl=model.held==='swirl';
-        liquids.pourVolume=b.pour;
+        const table=b.tasted?model.table:null;
+        const tipping=table?table.action==='pour':model.held==='pour';
+        pour=(table?table.flow:tipping&&model.transferLead>=.65)?.83:0;
+        const swirl=table?table.action==='swirl':model.held==='swirl';
+        liquids.pourVolume=table?table.glass/1000:b.pour;
         liquids.update(dt,swirl?Math.sin(t*9)*.7:director.sway*.4+pour*.1);
         const dst=new T.Vector3(tipping?.524:.403,tabletop+(tipping?.247:0),tipping?.022:-.117);
         bottle.group.position.lerp(dst,decay(ui.settings.motion?15:7,dt));
@@ -362,17 +365,17 @@ function failure(error){
         bottle.group.rotation.y=tipping?0:.08+glassTwist;
         if(tipping){mouthOffset.set(0,.286,0).applyQuaternion(bottle.group.quaternion);transferGoal.copy(hero.group.position).add(new T.Vector3(0,.235,0)).sub(mouthOffset);bottle.group.position.lerp(transferGoal,decay(12,dt));}
         hero.group.rotation.y=swirl?Math.sin(t*6.2)*.64:glassTwist*.21;
-        const sipping=model.held==='sip'?b.work:0;
+        const sipping=table?table.lift:model.held==='sip'?b.work:0;
         hero.group.position.y+=(tabletop+sipping*.084-hero.group.position.y)*decay(8,dt);
         hero.group.rotation.z+=(sipping*.36-hero.group.rotation.z)*decay(7,dt);
-        cork.visible=b.phase===0;
+        cork.visible=table?table.corked:b.phase===0;
         cork.position.y=.263+(model.held==='cork'?b.work*.067:0);
         const labelData=`${b.name}/${b.age.toFixed(1)}/${b.abv}/${b.labelNote}/${b.typeface}`;
         if(labelData!==lastLabel){
           forge.label(bottle.group,{name:b.name,age:b.age,abv:b.abv,notes:b.labelNote,typeface:b.typeface});lastLabel=labelData;
         }
         liquids.level(hero,liquids.pourVolume,b.abv,b.age,liquids.slosh,t);
-        liquids.level(bottle,Math.min(.700,bottle.maximum)-liquids.pourVolume,b.abv,b.age,liquids.slosh,t);
+        liquids.level(bottle,table?table.bottle/1000:Math.min(.700,bottle.maximum)-liquids.pourVolume,b.abv,b.age,liquids.slosh,t);
         {
           bottle.group.updateWorldMatrix(true,false);
           liquids.streamOrigin.set(0,.284,0).applyMatrix4(bottle.group.matrixWorld);
@@ -456,7 +459,14 @@ function failure(error){
     const cut=active&&model.batch.stage===4&&model.batch.phase===2;
     const tool=active&&model.activeTool;
     const target=cut?station(5).userData.safe:tool&&toolTarget();
-    if(target&&!pointers.size){
+    if(active&&ui.freePlaying&&model.table?.enabled&&!pointers.size){
+      const bounds=canvas.getBoundingClientRect();
+      pointer.set((event.clientX-bounds.left)/bounds.width*2-1,1-(event.clientY-bounds.top)/bounds.height*2);pickRay.setFromCamera(pointer,camera);
+      for(const [action,object] of [['pour',bottle.group],['swirl',hero.group]]){
+        targetBox.setFromObject(object).expandByScalar(.025);
+        if(pickRay.ray.intersectsBox(targetBox)&&model.table.start(action)){point.table=true;break;}
+      }
+    }else if(target&&!pointers.size){
       const bounds=canvas.getBoundingClientRect();
       pointer.set((event.clientX-bounds.left)/bounds.width*2-1,1-(event.clientY-bounds.top)/bounds.height*2);
       pickRay.setFromCamera(pointer,camera);
@@ -472,7 +482,8 @@ function failure(error){
     const point=pointers.get(event.pointerId);
     if(!point)return;
     const dx=event.clientX-point.x,dy=event.clientY-point.y;
-    if(point.tool)model.drag(dx,dy);
+    if(point.table&&pointers.size===1){/* Direct object hold; keep the camera steady. */}
+    else if(point.tool)model.drag(dx,dy);
     else if(pointers.size>1){
       const other=[...pointers.entries()].find(([id])=>id!==event.pointerId)[1];
       const distance=Math.hypot(point.x-other.x,point.y-other.y);
@@ -483,7 +494,8 @@ function failure(error){
     point.x=event.clientX;point.y=event.clientY;
   };
   canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=event=>{
-    if(pointers.get(event.pointerId)?.tool===model.held)model.release();
+    if(pointers.get(event.pointerId)?.table)model.table?.release();
+    else if(pointers.get(event.pointerId)?.tool&&pointers.get(event.pointerId).tool===model.held)model.release();
     pointers.delete(event.pointerId);if(!pointers.size)canvas.classList.remove('is-grab');
   };
   canvas.addEventListener('wheel',event=>{event.preventDefault();director.scroll(-event.deltaY);},{passive:false});

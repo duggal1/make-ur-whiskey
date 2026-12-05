@@ -1,3 +1,4 @@
+import { TastingTable } from './tasting-table.js';
 import { clamp, ease, lerp } from './math.js';
 import { yeastProfiles } from './flavor.js';
 import { waterFor } from './science.js';
@@ -66,7 +67,12 @@ export class SingleMalt {
     this.record=load(store);
     this.record.settings??=load('cask-and-corn/v1').settings;
     this.batch={...startBatch(),...this.record.batch};
-    this.ritual=ritual;this.held='';this.message='';this.revision=0;this.soundClock=0;this.transition=0;this.transferLead=0;
+    this.ritual=ritual;this.held='';this.message='';this.revision=0;this.soundClock=0;this.transition=0;this.transferLead=0;this.table=null;
+  }
+  freePlay(enabled){
+    if(!this.batch.tasted)return false;
+    this.table??=new TastingTable(this.batch.pour,this.ritual);
+    this.table.setEnabled(enabled);return true;
   }
   checkpoint(){
     this.record.batch={...this.batch};
@@ -178,7 +184,7 @@ export class SingleMalt {
     }else if(id==='nose'){
       b.nosed=true;this.touch(`Aroma · ${maltVerdict(b).aroma}`);this.ritual('clink');
     }else if(id==='reset'&&b.tasted){
-      this.batch=startBatch();this.transition=0;this.release();this.touch();
+      this.table?.setEnabled(false);this.table=null;this.batch=startBatch();this.transition=0;this.release();this.touch();
     }
   }
   drag(dx,dy){
@@ -187,9 +193,10 @@ export class SingleMalt {
     this.use(Math.min(25,Math.hypot(dx,dy))*tool.rate);
   }
   tap(id){this.press(id);}
-  release(){this.held='';}
+  release(){this.held='';this.table?.stop();}
   update(dt){
     const b=this.batch,tool=this.activeTool;
+    if(b.tasted){this.table?.update(dt);return;}
     if(this.ready){
       this.transition+=dt;
       if(this.transition>=.68)this.advance();

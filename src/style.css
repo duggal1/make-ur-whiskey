@@ -242,3 +242,16 @@ button:disabled:hover{background:var(--control)}
 #game.inspecting #progress{display:none}
 #choices{z-index:5}
 #choices-toggle{touch-action:manipulation}
+
+/* The verdict is a choice, not the end of the scene. */
+.result-actions{display:flex;gap:8px;flex-wrap:wrap}
+#keep-playing{background:var(--selected);flex:1;min-width:132px}
+#restart{flex:1;min-width:120px}
+#tasting-controls{display:grid;gap:7px;margin-top:10px}
+.tasting-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.tasting-actions button{min-height:44px;padding:0 11px;font-size:13px}
+.tasting-actions button[aria-pressed=true]{background:var(--selected)}
+.tasting-secondary{display:flex;justify-content:center;gap:6px}
+.tasting-secondary button{font-size:12px;padding:0 11px}
+#play:has(#tasting-controls:not([hidden])){min-width:min(320px,90vw)}
+@media(max-height:470px) and (orientation:landscape){#play:has(#tasting-controls:not([hidden])){left:50%;min-width:0;max-width:54vw}}

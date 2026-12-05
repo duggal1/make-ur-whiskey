@@ -13,7 +13,7 @@ const extras={
 };
 export class Interface {
   constructor(model,display,onSetting,onPlay,onExplore){
-    this.model=model;this.playing=false;this.exploring=false;this.inspecting=false;this.barrelOpen=false;this.last=-1;
+    this.model=model;this.playing=false;this.exploring=false;this.freePlaying=false;this.inspecting=false;this.barrelOpen=false;this.last=-1;
     this.settings=normalizeSettings({time:'Auto',motion:matchMedia('(prefers-reduced-motion: reduce)').matches,
       mute:false,volume:59,hdr:display.matches,...model.record.settings});
     if(!['Auto',...skies].includes(this.settings.time))this.settings.time='Auto';
@@ -66,11 +66,12 @@ export class Interface {
       this.exploring=enabled;this.closeChoices();
       get('intro').hidden=enabled||this.playing;
       get('journey').hidden=enabled||!this.playing;
-      this.play.hidden=enabled||!this.playing||model.batch.tasted;
-      this.result.hidden=enabled||!model.batch.tasted;
+      this.play.hidden=enabled||!this.playing||(model.batch.tasted&&!this.freePlaying);
+      this.result.hidden=enabled||!model.batch.tasted||this.freePlaying;
+      if(this.freePlaying){model.freePlay(!enabled);onSetting('tableOrbit',!enabled);}
       get('move-pad').hidden=get('elevation').hidden=!enabled;
       get('input-hint').hidden=!enabled||shortcut;
-      explore.setAttribute('aria-pressed',String(enabled));explore.textContent=enabled?'Back to making whisky':'Look around';
+      explore.setAttribute('aria-pressed',String(enabled));explore.textContent=enabled?(model.batch.tasted?'Back to the table':'Back to making whisky'):'Look around';
       this.marker.hidden=true;
       if(enabled)onPlay();
       onExplore(enabled,overview);
@@ -86,16 +87,45 @@ export class Interface {
       if(tool)model.tap(tool.id);
       else if(model.cuttingStage)model.press(model.batch.cutting?'closeCut':'openCut');
     };
-    get('restart').onclick=()=>{model.press('reset');this.refresh();};
+    const tableButtons={pour:get('table-pour'),swirl:get('table-swirl'),lift:get('table-lift')};
+    for(const [action,button] of Object.entries(tableButtons))button.onclick=()=>{
+      const table=model.table;if(!table?.enabled)return;
+      if(table.action===action)table.stop();else{table.stop();table.start(action,true);}
+      this.refresh();
+    };
+    get('table-cork').onclick=()=>{model.table?.toggleCork();this.refresh();};
+    get('table-reset').onclick=()=>{model.table?.reset();this.refresh();};
+    this.syncTable=()=>{
+      const table=model.table;if(!this.freePlaying||!table)return;
+      for(const [action,button] of Object.entries(tableButtons)){
+        const active=table.action===action;
+        button.disabled=!active&&!table.can(action);
+        button.setAttribute('aria-pressed',String(active));
+        const label=active?'Stop '+(action==='lift'?'lifting':action==='swirl'?'swirling':'pouring'):{pour:'Pour',swirl:'Swirl',lift:'Lift glass'}[action];
+        if(button.textContent!==label)button.textContent=label;
+      }
+      const cork=get('table-cork');cork.disabled=!!table.action;
+      cork.setAttribute('aria-pressed',String(table.corked));
+      const label=table.corked?'Unseal bottle':'Seal bottle';if(cork.textContent!==label)cork.textContent=label;
+    };
+    const freePlay=enabled=>{
+      if(!model.freePlay(enabled))return;
+      this.freePlaying=enabled;onSetting('tableOrbit',enabled);this.last=-1;this.refresh();
+      (enabled?get('table-pour'):get('keep-playing')).focus({preventScroll:true});
+    };
+    get('keep-playing').onclick=()=>freePlay(true);
+    get('table-notes').onclick=()=>freePlay(false);
+    get('restart').onclick=()=>{this.freePlaying=false;onSetting('tableOrbit',false);model.press('reset');this.refresh();};
+    this.closeTasting=()=>freePlay(false);
     this.choicesToggle.onclick=()=>this.choices.hidden?this.openChoices():this.closeChoices();
     get('choices-close').onclick=()=>this.closeChoices();
     document.addEventListener('keydown',event=>{
       if(this.settingsPanel.dialog.open)return;
       if(event.key==='Escape'){
-        if(this.inspecting)this.endInspection();else if(!this.choices.hidden)this.closeChoices();else if(this.exploring)this.toggleExplore(false);
+        if(this.inspecting)this.endInspection();else if(!this.choices.hidden)this.closeChoices();else if(this.exploring)this.toggleExplore(false);else if(this.freePlaying)this.closeTasting();
       }
       if(event.key===' '&&event.target.id==='view'&&this.playing&&!this.paused){
-        event.preventDefault();if(!event.repeat)this.perform.click();
+        event.preventDefault();if(!event.repeat){if(this.freePlaying)get('table-pour').click();else this.perform.click();}
       }
     });
   }
@@ -154,11 +184,13 @@ export class Interface {
       this.last=model.revision;
       const key=`${b.stage}/${b.phase}`;
       if(this.key!==key){this.closeChoices();this.key=key;}
-      get('stage-title').textContent=model.title;
+      get('stage-title').textContent=this.freePlaying?b.name:model.title;
       get('stage-position').textContent=`${b.stage+1} of ${model.total}`;
       for(const [i,step] of this.steps.entries())step.className=b.tasted||i<b.stage?'done':i===b.stage?'current':'';
-      this.play.hidden=this.exploring||b.tasted;
-      this.result.hidden=this.exploring||!b.tasted;
+      this.play.hidden=this.exploring||(b.tasted&&!this.freePlaying);
+      this.result.hidden=this.exploring||!b.tasted||this.freePlaying;
+      get('tasting-controls').hidden=!this.freePlaying;
+      get('cue-actions').hidden=this.freePlaying;
       if(b.tasted){
         const result=model.verdict;
         get('bottle-title').textContent=b.name;
@@ -177,14 +209,17 @@ export class Interface {
       this.status.textContent=model.message;
     }
     const {hint,cue}=model;
-    const visibleHint=this.inspecting?'Drag to orbit · Pinch or scroll to zoom':hint;
+    const visibleHint=this.freePlaying?'Drag to look around · Pinch or scroll to zoom':this.inspecting?'Drag to orbit · Pinch or scroll to zoom':hint;
     if(visibleHint!==this.lastHint){get('stage-hint').textContent=visibleHint;this.lastHint=visibleHint;}
-    if(cue!==this.lastCue){this.readout.textContent=cue;this.readout.hidden=!cue;this.lastCue=cue;}
+    const table=model.table;
+    const visibleCue=this.freePlaying&&table?`${Math.round(table.glass)} mL in glass · ${Math.round(table.bottle)} mL in bottle`:cue;
+    if(visibleCue!==this.lastCue){this.readout.textContent=visibleCue;this.readout.hidden=!visibleCue;this.lastCue=visibleCue;}
+    this.syncTable();
     const action=model.cuttingStage?(b.cutting?'Send to feints':'Keep the hearts'):model.activeTool?.label;
     const show=action&&!model.held&&!this.inspecting;
     if(this.perform.hidden===Boolean(show))this.perform.hidden=!show;
     if(this.perform.textContent!==action)this.perform.textContent=action??'';
-    const progress=model.progress;
+    const progress=this.freePlaying?null:model.progress;
     if(this.progress.hidden===(progress!==null))this.progress.hidden=progress===null;
     const barValue=progress?.toFixed(2);
     if(barValue!==this.lastBar){

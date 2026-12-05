@@ -54,6 +54,18 @@
     <button id="choices-toggle" class="bare" aria-haspopup="true" aria-controls="choices" aria-expanded="false" hidden></button>
   </div>
   <div id="barrel-controls" hidden><button id="barrel-lid" class="glass" aria-pressed="false">Open barrel</button><button id="barrel-done" class="glass">Done</button></div>
+  <div id="tasting-controls" hidden>
+    <div class="tasting-actions">
+      <button id="table-pour" class="glass" type="button">Pour</button>
+      <button id="table-swirl" class="glass" type="button">Swirl</button>
+      <button id="table-lift" class="glass" type="button">Lift glass</button>
+      <button id="table-cork" class="glass" type="button" aria-pressed="false">Seal bottle</button>
+    </div>
+    <div class="tasting-secondary">
+      <button id="table-reset" class="bare" type="button">Reset serving</button>
+      <button id="table-notes" class="bare" type="button">Tasting notes</button>
+    </div>
+  </div>
   <div id="progress" aria-hidden="true" hidden><span></span></div>
 </section>
 <section id="choices" class="glass" hidden aria-labelledby="options-title">
@@ -64,7 +76,10 @@
   <h2 id="bottle-title"></h2><p id="bottle-meta"></p>
   <ul id="tasting-notes"></ul>
   <p id="score"></p>
-  <button id="restart" class="glass">Make another</button>
+  <div class="result-actions">
+    <button id="keep-playing" class="glass">Keep playing</button>
+    <button id="restart" class="glass">Make another</button>
+  </div>
 </section>
 <dialog id="settings" class="glass" aria-labelledby="settings-title">
   <div class="settings-head"><h2 id="settings-title">Settings</h2><button id="settings-close" class="icon" aria-label="Close settings">×</button></div>
