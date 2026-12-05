@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#151817">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="./app.webmanifest">
+<link rel="apple-touch-icon" href="./mark.svg">
+<link rel="icon" href="./mark.svg">
+<title>Cask &amp; Corn</title>
+<link rel="stylesheet" href="./src/style.css">
+<script type="importmap">
+{"imports":{"three":"./vendor/three-0.187.0/build/three.webgpu.js","three/webgpu":"./vendor/three-0.187.0/build/three.webgpu.js","three/tsl":"./vendor/three-0.187.0/build/three.tsl.js","three/addons/":"./vendor/three-0.187.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<main id="game" aria-label="Cask and Corn">
+<canvas id="view" aria-label="Distillery terrace and valley" tabindex="0"></canvas>
+<div id="shade" aria-hidden="true"></div>
+<header id="top">
+  <div class="identity">
+    <span class="brand">Cask &amp; Corn</span>
+    <div id="journey" hidden aria-label="Progress">
+      <div id="steps" aria-hidden="true"></div>
+      <span id="stage-position"></span>
+    </div>
+  </div>
+  <span id="scene-status" hidden role="status">Warming up</span>
+  <div class="top-actions glass">
+    <button id="sky-toggle" class="icon" aria-label="Change time of day" title="Change time of day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 1h2v3h-2zm0 19h2v3h-2zM1 11h3v2H1zm19 0h3v2h-3zM3.5 5l1.4-1.5L7 5.7 5.6 7zm13.4 13.3 1.4-1.4 2.2 2.2-1.4 1.4zM17 5.7l2.1-2.2L20.5 5l-2.1 2zm-13.5 13.4 2.1-2.2L7 18.3l-2.1 2.2zM12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/></svg></button>
+    <button id="sound" class="icon" aria-label="Mute sound" aria-pressed="false" title="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zm12.4.1 1.4-1.4a6 6 0 0 1 0 8.6l-1.4-1.4a4 4 0 0 0 0-5.8zm2.7-2.6 1.4-1.4a9.8 9.8 0 0 1 0 13.8l-1.4-1.4a7.8 7.8 0 0 0 0-11z"/></svg></button>
+    <button id="fullscreen" class="icon" hidden aria-label="Enter fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z"/></svg></button>
+  </div>
+</header>
+<section id="intro" class="glass" aria-labelledby="title">
+  <p class="location">Glenbrae, Scotland</p>
+  <h1 id="title">Make whisky</h1>
+  <p>From barley to glass.</p>
+  <button id="begin" class="glass" disabled>Start</button>
+</section>
+<div id="target" aria-hidden="true" hidden><span></span></div>
+<section id="play" class="glass" aria-labelledby="stage-title" hidden>
+  <div class="cue-copy">
+    <h2 id="stage-title"></h2>
+    <p id="stage-hint"></p>
+    <p id="readout" hidden></p>
+  </div>
+  <div id="cue-actions">
+    <button id="perform" class="glass" hidden></button>
+    <button id="choices-toggle" class="bare" aria-haspopup="true" aria-controls="choices" aria-expanded="false" hidden></button>
+  </div>
+  <div id="progress" aria-hidden="true" hidden><span></span></div>
+</section>
+<section id="choices" class="glass" hidden aria-labelledby="options-title">
+  <div class="sheet-head"><h2 id="options-title"></h2><button id="choices-close" class="icon" aria-label="Close options">×</button></div>
+  <div id="controls"></div>
+</section>
+<section id="result" class="glass" hidden aria-labelledby="bottle-title">
+  <h2 id="bottle-title"></h2><p id="bottle-meta"></p>
+  <ul id="tasting-notes"></ul>
+  <p id="score"></p>
+  <button id="restart" class="glass">Make another</button>
+</section>
+<p id="status" class="sr" aria-live="polite"></p>
+<div id="move-pad" aria-hidden="true" hidden><span id="move-thumb"></span></div>
+<div id="elevation" class="glass" hidden>
+  <button id="rise" class="icon" aria-label="Rise">↑</button><button id="sink" class="icon" aria-label="Descend">↓</button>
+</div>
+<footer id="navigation" hidden>
+  <button id="explore" class="glass" aria-pressed="false">Look around</button>
+  <p id="input-hint" hidden>WASD to move · Drag to look</p>
+</footer>
+<div id="fatal" class="glass" hidden role="alert"><p id="problem"></p><button id="retry" class="glass">Reload</button></div>
+</main>
+<script type="module">
+document.getElementById('retry').onclick=()=>location.reload();
+const showError=message=>{
+  document.getElementById('problem').textContent=message;
+  document.getElementById('fatal').hidden=false;
+  document.getElementById('intro').hidden=true;
+};
+if(!navigator.gpu){
+  showError('Open in a browser with WebGPU. On iPhone, use Safari on iOS 26 or later.');
+}else{
+  import('./src/boot.js').catch(error=>{
+    console.error(error);
+    showError('The game could not load. Check your connection and reload.');
+  });
+}
+</script>
+</body>
+</html>

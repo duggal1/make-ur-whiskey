@@ -1,0 +1,11 @@
+{
+  "id": "./",
+  "name": "Cask & Corn",
+  "short_name": "Cask & Corn",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#151817",
+  "theme_color": "#151817",
+  "icons": [{"src":"mark.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}

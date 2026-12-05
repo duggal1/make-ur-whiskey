@@ -1,0 +1,183 @@
+const get=id=>document.getElementById(id);
+const skies=['Day','Sunset','Night'];
+const skyLabels={Day:'Daylight',Sunset:'Golden hour',Night:'Aqua night'};
+const shortcut=matchMedia('(pointer: coarse)').matches;
+function element(tag,name,value=''){
+  const node=document.createElement(tag);
+  if(name)node.className=name;
+  node.textContent=value;return node;
+}
+const extras={
+  kiln:'Add peat',inspectCask:'Choose oak',age:'Choose age',finish:'Choose a finish',seal:'Name your whisky'
+};
+export class Interface {
+  constructor(model,display,onSetting,onPlay,onExplore){
+    this.model=model;this.playing=false;this.exploring=false;this.last=-1;
+    this.settings={time:'Auto',motion:matchMedia('(prefers-reduced-motion: reduce)').matches,
+      mute:false,volume:59,...model.record.settings,quality:'Auto',hdr:display.matches};
+    if(!['Auto',...skies].includes(this.settings.time))this.settings.time='Auto';
+    this.skyTone='Day';this.play=get('play');this.perform=get('perform');
+    this.choices=get('choices');this.choicesToggle=get('choices-toggle');this.result=get('result');
+    this.marker=get('target');this.readout=get('readout');this.progress=get('progress');
+    this.status=get('status');this.steps=Array.from({length:model.total},()=>element('i'));
+    get('steps').replaceChildren(...this.steps);
+    const begin=get('begin'),explore=get('explore'),sound=get('sound'),sky=get('sky-toggle');
+    const saveSetting=(key,value)=>{
+      this.settings[key]=value;model.settings(this.settings);onSetting(key,value);
+    };
+    const soundLabel=()=>{
+      sound.setAttribute('aria-label',this.settings.mute?'Unmute sound':'Mute sound');
+      sound.setAttribute('aria-pressed',String(this.settings.mute));
+    };
+    soundLabel();sound.onclick=()=>{
+      saveSetting('mute',!this.settings.mute);soundLabel();
+      if(!this.settings.mute)onPlay();
+    };
+    sky.onclick=()=>{
+      const old=this.settings.time==='Auto'?this.skyTone:this.settings.time;
+      saveSetting('time',skies[(skies.indexOf(old)+1)%skies.length]);
+    };
+    display.addEventListener('change',()=>saveSetting('hdr',display.matches));
+    this.setHDRSupport=available=>{if(!available)this.settings.hdr=false;};
+    const fullscreen=get('fullscreen');
+    if(document.fullscreenEnabled&&document.documentElement.requestFullscreen){
+      fullscreen.hidden=false;
+      fullscreen.onclick=()=>{
+        const request=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+        request.catch(()=>{});
+      };
+      document.addEventListener('fullscreenchange',()=>{
+        fullscreen.setAttribute('aria-label',document.fullscreenElement?'Exit fullscreen':'Enter fullscreen');
+      });
+    }
+    begin.disabled=false;
+    begin.textContent=model.batch.stage||model.batch.phase?'Pick up where you left off':'Start';
+    begin.onclick=()=>{
+      onPlay();this.playing=true;get('intro').hidden=true;get('journey').hidden=false;
+      this.play.hidden=this.exploring;this.refresh();
+    };
+    get('navigation').hidden=false;
+    this.toggleExplore=(enabled=!this.exploring,overview=true)=>{
+      if(this.exploring===enabled)return;
+      this.exploring=enabled;this.closeChoices();
+      get('intro').hidden=enabled||this.playing;
+      get('journey').hidden=enabled||!this.playing;
+      this.play.hidden=enabled||!this.playing||model.batch.tasted;
+      this.result.hidden=enabled||!model.batch.tasted;
+      get('move-pad').hidden=get('elevation').hidden=!enabled;
+      get('input-hint').hidden=!enabled||shortcut;
+      explore.setAttribute('aria-pressed',String(enabled));explore.textContent=enabled?'Back to making whisky':'Look around';
+      this.marker.hidden=true;
+      if(enabled)onPlay();
+      onExplore(enabled,overview);
+    };
+    explore.onclick=()=>this.toggleExplore();
+    this.perform.onclick=()=>{
+      const tool=model.activeTool;
+      if(tool)model.tap(tool.id);
+      else if(model.cuttingStage)model.press(model.batch.cutting?'closeCut':'openCut');
+    };
+    get('restart').onclick=()=>{model.press('reset');this.refresh();};
+    this.choicesToggle.onclick=()=>this.choices.hidden?this.openChoices():this.closeChoices();
+    get('choices-close').onclick=()=>this.closeChoices();
+    document.addEventListener('keydown',event=>{
+      if(event.key==='Escape'){
+        if(!this.choices.hidden)this.closeChoices();else if(this.exploring)this.toggleExplore(false);
+      }
+      if(event.key===' '&&event.target.id==='view'&&this.playing&&!this.exploring){
+        event.preventDefault();if(!event.repeat)this.perform.click();
+      }
+    });
+  }
+  get paused(){return this.exploring||!this.choices.hidden;}
+  openChoices(){
+    if(this.choicesToggle.hidden)return;
+    this.choices.hidden=false;
+    this.choicesToggle.setAttribute('aria-expanded','true');
+    this.renderChoices();
+    get('controls').querySelector('button,input')?.focus({preventScroll:true});
+  }
+  closeChoices(){
+    if(this.choices.hidden)return;
+    this.choices.hidden=true;
+    this.choicesToggle.setAttribute('aria-expanded','false');
+  }
+  renderChoices(){
+    const model=this.model,controls=get('controls');
+    controls.replaceChildren();
+    for(const definition of model.controls()){
+      if(definition.type==='select'){
+        const group=element('div','choice-group'),row=element('div','choice-row');
+        const title=element('p','choice-title',definition.label);
+        row.setAttribute('role','group');row.setAttribute('aria-label',definition.label);
+        const selected=model.controlValue(definition.id);
+        for(const value of definition.options){
+          const button=element('button','glass',String(value));
+          button.setAttribute('aria-pressed',String(value===selected));
+          button.onclick=()=>{
+            model.change(definition.id,value);
+            for(const peer of row.children)peer.setAttribute('aria-pressed',String(peer===button));
+          };
+          row.append(button);
+        }
+        group.append(title,row);controls.append(group);
+      }else if(definition.type==='text'){
+        const label=element('label','name-field',definition.label),field=element('input','');
+        field.type='text';field.maxLength=38;field.value=model.batch[definition.id];
+        field.oninput=()=>model.change(definition.id,field.value);
+        label.append(field);controls.append(label);
+      }
+    }
+  }
+  markerAt(x,y,hot,working){
+    if(this.marker.hidden)this.marker.hidden=false;
+    this.marker.style.transform=`translate(${Math.round(x)}px,${Math.round(y)}px)`;
+    this.marker.classList.toggle('hot',hot);this.marker.classList.toggle('work',working);
+  }
+  refresh(){
+    if(!this.playing)return;
+    const model=this.model,b=model.batch;
+    if(model.revision!==this.last){
+      this.last=model.revision;
+      const key=`${b.stage}/${b.phase}`;
+      if(this.key!==key){this.closeChoices();this.key=key;}
+      get('stage-title').textContent=model.title;
+      get('stage-position').textContent=`${b.stage+1} of ${model.total}`;
+      for(const [i,step] of this.steps.entries())step.className=b.tasted||i<b.stage?'done':i===b.stage?'current':'';
+      this.play.hidden=this.exploring||b.tasted;
+      this.result.hidden=this.exploring||!b.tasted;
+      if(b.tasted){
+        const result=model.verdict;
+        get('bottle-title').textContent=b.name;
+        get('bottle-meta').textContent=`${Math.floor(b.age)} years · ${b.abv}% ABV · ${result.color}`;
+        get('tasting-notes').replaceChildren(...[
+          `Aroma  ·  ${result.aroma}`,`Palate  ·  ${result.palate}`,`Finish  ·  ${result.finish}`,
+          `Balance ${result.balance} · Complexity ${result.complexity}`
+        ].map(note=>element('li','',note)));
+        get('score').textContent=`${result.score} / 100`;
+      }
+      const extra=extras[model.activeTool?.id];
+      this.choicesToggle.hidden=!extra;
+      this.choicesToggle.textContent=extra??'';
+      get('options-title').textContent=extra??'';
+      this.status.textContent=model.message;
+    }
+    const {hint,cue}=model;
+    if(hint!==this.lastHint){get('stage-hint').textContent=hint;this.lastHint=hint;}
+    if(cue!==this.lastCue){this.readout.textContent=cue;this.readout.hidden=!cue;this.lastCue=cue;}
+    const action=model.cuttingStage?(b.cutting?'Send to feints':'Keep the hearts'):model.activeTool?.label;
+    const show=action&&!model.held;
+    if(this.perform.hidden===Boolean(show))this.perform.hidden=!show;
+    if(this.perform.textContent!==action)this.perform.textContent=action??'';
+    const progress=model.progress;
+    if(this.progress.hidden===(progress!==null))this.progress.hidden=progress===null;
+    const barValue=progress?.toFixed(2);
+    if(barValue!==this.lastBar){
+      this.progress.style.setProperty('--progress',barValue??'0');this.lastBar=barValue;
+    }
+  }
+  sky(value){
+    const tone=this.settings.time==='Auto'?(value<.46?'Day':value>1.55?'Night':'Sunset'):this.settings.time;
+    if(tone!==this.skyTone){this.skyTone=tone;get('sky-toggle').title=skyLabels[tone];}
+  }
+}
