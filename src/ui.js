@@ -13,7 +13,7 @@ const extras={
 };
 export class Interface {
   constructor(model,display,onSetting,onPlay,onExplore){
-    this.model=model;this.playing=false;this.exploring=false;this.last=-1;
+    this.model=model;this.playing=false;this.exploring=false;this.inspecting=false;this.barrelOpen=false;this.last=-1;
     this.settings=normalizeSettings({time:'Auto',motion:matchMedia('(prefers-reduced-motion: reduce)').matches,
       mute:false,volume:59,hdr:display.matches,...model.record.settings});
     if(!['Auto',...skies].includes(this.settings.time))this.settings.time='Auto';
@@ -75,7 +75,12 @@ export class Interface {
       if(enabled)onPlay();
       onExplore(enabled,overview);
     };
-    explore.onclick=()=>this.toggleExplore();
+    explore.onclick=()=>{this.endInspection();this.toggleExplore();};
+    const inspect=get('inspect-barrel'),lid=get('barrel-lid');
+    inspect.onclick=()=>{model.release();this.closeChoices();this.inspecting=true;this.barrelOpen=false;get('game').classList.add('inspecting');get('barrel-controls').hidden=false;inspect.setAttribute('aria-pressed','true');lid.setAttribute('aria-pressed','false');lid.textContent='Open barrel';onSetting('inspect',true);};
+    lid.onclick=()=>{this.barrelOpen=!this.barrelOpen;lid.setAttribute('aria-pressed',String(this.barrelOpen));lid.textContent=this.barrelOpen?'Close barrel':'Open barrel';onSetting('barrelOpen',this.barrelOpen);};
+    this.endInspection=()=>{if(!this.inspecting)return;this.inspecting=false;this.barrelOpen=false;get('game').classList.remove('inspecting');get('barrel-controls').hidden=true;inspect.setAttribute('aria-pressed','false');onSetting('inspect',false);this.last=-1;};
+    get('barrel-done').onclick=()=>{this.endInspection();inspect.focus({preventScroll:true});};
     this.perform.onclick=()=>{
       const tool=model.activeTool;
       if(tool)model.tap(tool.id);
@@ -87,16 +92,17 @@ export class Interface {
     document.addEventListener('keydown',event=>{
       if(this.settingsPanel.dialog.open)return;
       if(event.key==='Escape'){
-        if(!this.choices.hidden)this.closeChoices();else if(this.exploring)this.toggleExplore(false);
+        if(this.inspecting)this.endInspection();else if(!this.choices.hidden)this.closeChoices();else if(this.exploring)this.toggleExplore(false);
       }
       if(event.key===' '&&event.target.id==='view'&&this.playing&&!this.paused){
         event.preventDefault();if(!event.repeat)this.perform.click();
       }
     });
   }
-  get paused(){return this.exploring||!this.choices.hidden||this.settingsPanel.dialog.open;}
+  get paused(){return this.inspecting||this.exploring||!this.choices.hidden||this.settingsPanel.dialog.open;}
   openChoices(){
     if(this.choicesToggle.hidden)return;
+    this.model.release();
     this.choices.hidden=false;
     this.choicesToggle.setAttribute('aria-expanded','true');
     this.renderChoices();
@@ -164,16 +170,18 @@ export class Interface {
         get('score').textContent=`${result.score} / 100`;
       }
       const extra=extras[model.activeTool?.id];
+      get('inspect-barrel').hidden=!(b.stage===5&&b.phase>=1||b.stage===6);
       this.choicesToggle.hidden=!extra;
       this.choicesToggle.textContent=extra??'';
       get('options-title').textContent=extra??'';
       this.status.textContent=model.message;
     }
     const {hint,cue}=model;
-    if(hint!==this.lastHint){get('stage-hint').textContent=hint;this.lastHint=hint;}
+    const visibleHint=this.inspecting?'Drag to orbit · Pinch or scroll to zoom':hint;
+    if(visibleHint!==this.lastHint){get('stage-hint').textContent=visibleHint;this.lastHint=visibleHint;}
     if(cue!==this.lastCue){this.readout.textContent=cue;this.readout.hidden=!cue;this.lastCue=cue;}
     const action=model.cuttingStage?(b.cutting?'Send to feints':'Keep the hearts'):model.activeTool?.label;
-    const show=action&&!model.held;
+    const show=action&&!model.held&&!this.inspecting;
     if(this.perform.hidden===Boolean(show))this.perform.hidden=!show;
     if(this.perform.textContent!==action)this.perform.textContent=action??'';
     const progress=model.progress;

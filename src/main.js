@@ -111,6 +111,7 @@ function failure(error){
     if(key==='quality'&&rendered)setQuality(value);
     if(key==='hdr')gpu.setHDR(value);
     if(key==='fps')gpu.setFPS(value);
+    if(key==='inspect')director.inspect(value);
   }
   function explore(enabled,overview){
     director.explore(enabled,overview);
@@ -178,13 +179,15 @@ function failure(error){
       case 6:
         station.userData.barrel=put(station,forge.barrel(),.28,.005,-.11);
         station.userData.thief=put(station,forge.sampling(),-.186,tabletop,.07);
-        station.userData.glencairn=installVessel('glencairn',-.13,tabletop,.235);break;
+        station.userData.glencairn=installVessel('glencairn',-.13,tabletop,.235);
+        station.userData.source=installVessel('bottle',-.24,tabletop,.02,'Cask filling vessel');station.userData.source.group.scale.setScalar(1.65);break;
       case 7:{
         station.userData.funnel=put(station,forge.sampling(),.46,tabletop,.116);
         const glass=installVessel('bottle',.289,tabletop,.052,'Bottling bottle');
         station.userData.glass=glass;
         station.userData.cork=put(glass.group,forge.cork(),0,.263,0);
         station.userData.cork.visible=false;
+        station.userData.source=installVessel('bottle',.06,tabletop,.01,'Bottling source');station.userData.source.group.scale.setScalar(1.65);
         break;
       }
     }
@@ -205,6 +208,17 @@ function failure(error){
   performance.mark('cask:workshop-ready');
   liquids.level(hero,.134,46,4);
   liquids.level(bottle,.54,46,4);
+  const mouthOffset=new T.Vector3(), transferGoal=new T.Vector3(), transferRest=new T.Vector3(), transferTarget=new T.Vector3();
+  function transferBottle(vessel,goal,rest,active,dt){
+    const group=vessel.group;
+    group.rotation.z+=((active?-1.72:0)-group.rotation.z)*decay(8,dt);
+    group.rotation.y=0;
+    mouthOffset.set(0,.286,0).multiply(group.scale).applyQuaternion(group.quaternion);
+    transferGoal.copy(goal).sub(mouthOffset);
+    group.position.lerp(active?transferGoal:rest,decay(8,dt));
+    group.updateWorldMatrix(true,false);
+    liquids.streamOrigin.set(0,.286,0).applyMatrix4(group.matrixWorld);
+  }
   function updateProps(stage,b,dt,t){
     if(visibleStage!==stage)changeStage(stage);
     const props=station(stage).userData;
@@ -280,28 +294,51 @@ function failure(error){
       case 6:{
         const barrel=props.barrel;
         const prep=b.stage===5;
-        const inspection=prep&&b.phase===0&&model.held==='inspectCask';
+        const inspection=prep&&b.phase===0&&model.held==='inspectCask'||ui.inspecting&&ui.barrelOpen;
         const filling=prep&&b.phase===1&&model.held==='fillCask';
-        barrel.userData.head.visible=barrel.userData.stamp.visible=!inspection;
-        barrel.userData.bung.visible=!inspection&&!filling;
-        const roll=filling?b.work*.49:0;
-        barrel.rotation.z+=(roll-barrel.rotation.z)*decay(5,dt);
-        barrel.rotation.x+=((inspection?.43:0)-barrel.rotation.x)*decay(4,dt);
-        barrel.position.y=.005+Math.sin(barrel.rotation.x)*.256;
+        const opened=inspection||filling;
+        const head=barrel.userData.head,stamp=barrel.userData.stamp;
+        // Removable head moves aside; the hollow staves and liquid remain visible.
+        const lidX=opened?-.61:0;
+        head.position.x+=(lidX-head.position.x)*decay(8,dt);
+        stamp.position.x=head.position.x;
+        barrel.userData.bung.visible=!opened;
+        barrel.rotation.z+=(0-barrel.rotation.z)*decay(5,dt);
+        barrel.rotation.x+=(0-barrel.rotation.x)*decay(5,dt);
+        barrel.position.y=.005;
         barrel.scale.setScalar(1+Math.sin(b.age*6.28)*.0017);
         barrel.userData.char.color.setHex({ 'Ex-bourbon':0x92826c,Oloroso:0x6c5439,'Pedro Ximénez':0x4d3327}[b.cask]);
+        const fraction=prep?b.phase>=2?1:b.phase===1?b.work:0:1;
+        const liquid=barrel.userData.liquid;
+        liquid.visible=opened&&fraction>.001;
+        liquid.position.y=.032+fraction*.69;
+        liquid.scale.setScalar(.225+.044*Math.sin(Math.PI*liquid.position.y/.88));
+        const source=props.source;source.group.visible=prep&&b.phase>=1&&!ui.inspecting;
+        transferTarget.set(barrel.position.x,.985,barrel.position.z);
+        transferRest.set(-.24,tabletop,.02);
+        transferBottle(source,transferTarget,transferRest,filling,dt);
+        liquids.level(source,source.maximum*(1-fraction*.98),b.entry,0,0,t);
+        pour=filling&&model.transferLead>=.65?.8:0;
+        if(pour>0){barrel.updateWorldMatrix(true,false);liquids.target.set(0,liquid.position.y,0).applyMatrix4(barrel.matrixWorld);liquids.splash(dt,t,pour,liquids.streamOrigin,liquids.target,false);}
         const sample=model.held==='thief'?b.work*.047:b.sampled?.047:0;
         liquids.level(props.glencairn,sample,b.entry,b.age,0,t);
         props.thief.rotation.z=model.held==='thief'?-b.work*.45:0;
         // Frame the sampler and its glass while drawing the sample; the barrel
         // otherwise fills the shot and pushes both off-screen (esp. portrait).
-        if(b.phase===1)focusPoint.set(-.16,tabletop+.055,.15);
+        if(!prep&&b.phase===1)focusPoint.set(-.16,tabletop+.055,.15);
         else focusPoint.set(.19,.58,-.07);
         break;
       }
       case 7:{
         const glass=props.glass;
         glass.group.rotation.y=glassTwist;
+        const filling=model.held==='fill';
+        props.source.group.visible=b.phase<=1;
+        transferTarget.copy(glass.group.position).add(new T.Vector3(0,.39,0));transferRest.set(.06,tabletop,.01);
+        transferBottle(props.source,transferTarget,transferRest,filling,dt);
+        liquids.level(props.source,props.source.maximum*(1-b.fill*.98),b.abv,b.age,0,t);
+        pour=filling&&model.transferLead>=.65?.78:0;
+        if(pour){glass.group.updateWorldMatrix(true,false);liquids.target.set(0,.285,0).applyMatrix4(glass.group.matrixWorld);liquids.splash(dt,t,pour,liquids.streamOrigin,liquids.target,false);}
         props.cork.visible=b.phase>=3;
         const labelData=`${b.name}/${b.age.toFixed(1)}/${b.abv}/${b.labelNote}/${b.typeface}`;
         if(b.phase>=3&&labelData!==lastLabel){
@@ -314,14 +351,16 @@ function failure(error){
         break;
       }
       case 8:{
-        pour=model.held==='pour'?.83:0;
+        const tipping=model.held==='pour';
+        pour=tipping&&model.transferLead>=.65?.83:0;
         const swirl=model.held==='swirl';
         liquids.pourVolume=b.pour;
         liquids.update(dt,swirl?Math.sin(t*9)*.7:director.sway*.4+pour*.1);
-        const dst=new T.Vector3(pour?.524:.403,tabletop+(pour?.247:0),pour?.022:-.117);
+        const dst=new T.Vector3(tipping?.524:.403,tabletop+(tipping?.247:0),tipping?.022:-.117);
         bottle.group.position.lerp(dst,decay(ui.settings.motion?15:7,dt));
-        bottle.group.rotation.z+=((pour?1.77:0)-bottle.group.rotation.z)*decay(9,dt);
-        bottle.group.rotation.y=.08+glassTwist;
+        bottle.group.rotation.z+=((tipping?1.77:0)-bottle.group.rotation.z)*decay(9,dt);
+        bottle.group.rotation.y=tipping?0:.08+glassTwist;
+        if(tipping){mouthOffset.set(0,.286,0).applyQuaternion(bottle.group.quaternion);transferGoal.copy(hero.group.position).add(new T.Vector3(0,.235,0)).sub(mouthOffset);bottle.group.position.lerp(transferGoal,decay(12,dt));}
         hero.group.rotation.y=swirl?Math.sin(t*6.2)*.64:glassTwist*.21;
         const sipping=model.held==='sip'?b.work:0;
         hero.group.position.y+=(tabletop+sipping*.084-hero.group.position.y)*decay(8,dt);
@@ -335,7 +374,7 @@ function failure(error){
         liquids.level(hero,liquids.pourVolume,b.abv,b.age,liquids.slosh,t);
         liquids.level(bottle,Math.min(.700,bottle.maximum)-liquids.pourVolume,b.abv,b.age,liquids.slosh,t);
         {
-          bottle.group.updateMatrixWorld();
+          bottle.group.updateWorldMatrix(true,false);
           liquids.streamOrigin.set(0,.284,0).applyMatrix4(bottle.group.matrixWorld);
           liquids.target.copy(hero.group.position).add(new T.Vector3(.001,Math.max(.022,hero.optical.fill.value.w),.004));
           liquids.splash(dt,t,pour,liquids.streamOrigin,liquids.target,gpu.quality!=='Low'&&gpu.quality!=='Mobile');
@@ -344,8 +383,8 @@ function failure(error){
       }
     }
     focusPoint.add(frameCenter);
-    if(stage!==5&&stage!==8&&!(stage===2&&model.held==='drain')){liquids.stream.visible=false;for(const ring of liquids.rings)ring.visible=false;liquids.droplets.points.visible=false;}
-    if(stage===5&&b.phase!==2&&model.held!=='washStill'&&model.held!=='spiritStill')liquids.stream.visible=false;
+    if(stage!==5&&stage!==8&&!(stage===6&&pour>0)&&!(stage===7&&pour>0)&&!(stage===2&&model.held==='drain')){liquids.stream.visible=liquids.streamParts.visible=false;for(const ring of liquids.rings)ring.visible=false;liquids.droplets.points.visible=false;}
+    if(stage===5&&b.phase!==2&&model.held!=='washStill'&&model.held!=='spiritStill')liquids.stream.visible=liquids.streamParts.visible=false;
     bottleShadow.position.set(bottle.group.position.x,tabletop+.0017,bottle.group.position.z);
     bottleShadow.visible=bottle.group.visible&&pour===0;
     return pour;
@@ -405,8 +444,8 @@ function failure(error){
       case 3:return data.jar.group;
       case 4:return data.jar.group;
       case 5:return model.batch.phase===0?data.still:data.spirit;
-      case 6:return id==='thief'?data.thief:data.barrel;
-      case 7:return data.glass.group;
+      case 6:return id==='thief'?data.thief:id==='fillCask'?data.source.group:data.barrel;
+      case 7:return id==='fill'?data.source.group:data.glass.group;
       case 8:return id==='swirl'||id==='sip'?hero.group:bottle.group;
     }
   }
@@ -427,7 +466,7 @@ function failure(error){
         else{point.tool=tool.id;model.press(tool.id);}
       }
     }
-    pointers.set(event.pointerId,point);
+    pointers.set(event.pointerId,point);canvas.classList.add('is-grab');
   };
   canvas.onpointermove=event=>{
     const point=pointers.get(event.pointerId);
@@ -445,7 +484,7 @@ function failure(error){
   };
   canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=event=>{
     if(pointers.get(event.pointerId)?.tool===model.held)model.release();
-    pointers.delete(event.pointerId);
+    pointers.delete(event.pointerId);if(!pointers.size)canvas.classList.remove('is-grab');
   };
   canvas.addEventListener('wheel',event=>{event.preventDefault();director.scroll(-event.deltaY);},{passive:false});
   const movePad=document.getElementById('move-pad'),thumb=document.getElementById('move-thumb');

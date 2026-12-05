@@ -17,6 +17,7 @@ export class Director {
     this.position=new T.Vector3();this.velocity=new T.Vector3();this.station=new T.Vector3();
     this.camera.position.set(...hero.slice(0,3));this.camera.lookAt(this.look);
     this.ritual=0;this.yaw=0;this.pitch=0;this.flyYaw=0;this.flyPitch=0;
+    this.inspecting=false;this.orbitYaw=0;this.orbitPitch=.42;this.orbitDistance=1.65;
     this.dolly=0;this.sway=0;this.exploring=false;this.lift=0;this.up=0;
     this.joystick=new T.Vector2();this.keys=new Set();
   }
@@ -35,7 +36,9 @@ export class Director {
   }
   setStation(position){this.station.copy(position);}
   gesture(kind){this.ritual=1;this.kind=kind;}
+  inspect(enabled){this.inspecting=enabled;this.orbitYaw=0;this.orbitPitch=.42;this.orbitDistance=1.65;}
   drag(dx,dy){
+    if(this.inspecting){this.orbitYaw-=dx*.007;this.orbitPitch=clamp(this.orbitPitch+dy*.005,.08,1.35);return;}
     if(this.exploring){
       this.flyYaw-=dx*.0052;
       this.flyPitch=clamp(this.flyPitch-dy*.0047,-1.43,1.43);
@@ -46,6 +49,7 @@ export class Director {
     this.sway=clamp(dx*.012,-1,1);
   }
   scroll(dy){
+    if(this.inspecting){this.orbitDistance=clamp(this.orbitDistance-dy*.002,1.05,2.8);return;}
     if(this.exploring){
       this.lift=clamp(this.lift+dy*.004,0,46);
     }else this.dolly=clamp(this.dolly+dy*.00080,-.47,.33);
@@ -67,6 +71,7 @@ export class Director {
     const nextFov=lerp(this.camera.fov,fov,decay(5,dt));
     if(Math.abs(nextFov-this.camera.fov)>.02){this.camera.fov=nextFov;this.camera.updateProjectionMatrix();}
     if(this.exploring){this.fly(dt);return;}
+    if(this.inspecting){const d=this.orbitDistance+narrow*.25,p=this.orbitPitch;this.aim.copy(this.station).add(new T.Vector3(.28,.53,-.11));this.target.copy(this.aim).add(new T.Vector3(Math.sin(this.orbitYaw)*Math.cos(p)*d,Math.sin(p)*d,Math.cos(this.orbitYaw)*Math.cos(p)*d));this.camera.position.lerp(this.target,decay(9,dt));this.look.lerp(this.aim,decay(10,dt));this.camera.lookAt(this.look);this.direction.copy(this.look).sub(this.camera.position).normalize();return;}
     const reduced=settings.motion,shot=batch?shots[station]:hero;
     const breath=reduced?0:.0028*Math.sin(time*1.36);
     const sip=this.kind==='exhale'?this.ritual:0;

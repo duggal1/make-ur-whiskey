@@ -42,14 +42,15 @@ export class PorchAudio {
     const rate=22050,length=rate*16,fade=rate;
     this.noise=ctx.createBuffer(1,length,rate);
     const samples=this.noise.getChannelData(0);
-    for(let i=0;i<samples.length;i++)samples[i]=between(-1,1);
+    // Brown-noise texture follows the supplied HTML's integrator, with more bandwidth for material attacks.
+    let brown=0;for(let i=0;i<samples.length;i++){const white=between(-1,1);brown=(brown+.02*white)/1.02;samples[i]=brown*2.5+white*.33;}
     this.nature=ctx.createBuffer(2,length,rate);
     for(let channel=0;channel<2;channel++){
       const data=this.nature.getChannelData(channel);let slow=0,mid=0,grain=0;
       for(let i=0;i<length;i++){
         const white=between(-1,1);
         slow=.994*slow+.006*white;mid=.92*mid+.08*white;grain=.54*grain+.46*white;
-        data[i]=clamp(slow*4.1+mid*.68+grain*.045,-.94,.94);
+        data[i]=clamp(slow*5.8+mid*.78+grain*.06,-.94,.94);
       }
       // Blend the head with the tail and loop from the end of the overlap.
       for(let i=0;i<fade;i++){const blend=i/fade;data[i]=data[length-fade+i]*(1-blend)+data[i]*blend;}
@@ -62,7 +63,7 @@ export class PorchAudio {
     this.stream=this.bed('bandpass',1470,.81,this.sound);
     this.splash=this.bed('bandpass',560,.65,this.sound);
     this.vessel=this.bed('bandpass',1600,2.1,this.sound);
-    this.hearth=this.bed('lowpass',204,.65,this.ambience);
+    this.hearth=this.bed('lowpass',650,.65,this.sound);
     this.setVolume(this.volume,this.muted,this.ambientVolume,this.effectsVolume);
     await running;
   }
@@ -77,7 +78,7 @@ export class PorchAudio {
   bed(type,frequency,q,target,pan=null){
     const ctx=this.ctx,source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
     source.buffer=target===this.ambience?this.nature:this.noise;source.loop=true;
-    if(source.buffer===this.nature)source.loopEnd=15;
+    if(source.buffer===this.nature){source.loopStart=0;source.loopEnd=15;}
     filter.type=type;filter.Q.value=q;filter.frequency.value=frequency;gain.gain.value=0;
     source.connect(filter).connect(gain);
     if(pan!==null){const stereo=ctx.createStereoPanner();stereo.pan.value=pan;gain.connect(stereo).connect(target);}
@@ -133,22 +134,23 @@ export class PorchAudio {
     (this.lastEvent??={})[kind]=now;
     const soft=(f,q,l,d,opts={})=>this.burst(f*scale,q,l,d,{attack:.014,...opts});
     switch(kind){
-      case 'ui':soft(430,.65,.055,.12,{ambient:true,attack:.018});break;
+      case 'ui':soft(520,.85,.09,.14,{ambient:true,attack:.012});this.resonance(196,.018,.16);break;
       case 'bubble':soft(270,.75,.038,.15,{attack:.025,pan:between(-.25,.25)});break;
-      case 'fire':soft(580,.55,.032,between(.09,.18),{attack:.018});break;
+      case 'fire':soft(between(330,950),.7,.085,between(.08,.22),{attack:.01});break;
       case 'grain':
         for(let i=0;i<3;i++)soft(between(450,1500),.62,.052,between(.075,.13),{delay:i*.04,pan:between(-.2,.2)});
         break;
       case 'mash':
         soft(240,.6,.10,.32,{attack:.055});soft(760,.66,.046,.26,{delay:.065,attack:.06});break;
       case 'cork':
-        soft(310,.65,.095,.17);soft(970,.7,.035,.12,{delay:.025});break;
+        soft(310,.65,.18,.17);soft(970,.7,.07,.12,{delay:.025});this.resonance(142,.045,.19);break;
       case 'ice':case 'clink':case 'copper':
-        soft(kind==='copper'?540:1250,.9,.062,.20,{attack:.008});soft(390,.65,.048,.24,{delay:.015});break;
+        soft(kind==='copper'?540:1250,.9,.11,.20,{attack:.008});soft(390,.65,.07,.24,{delay:.015});this.resonance(kind==='copper'?310:710,.016,.32);break;
       case 'exhale':soft(420,.58,.052,.9,{attack:.17});break;
       default:soft(240,.6,.07,.22,{attack:.02});
     }
   }
+  resonance(f,level,duration){const ctx=this.ctx,t=ctx.currentTime,osc=ctx.createOscillator();osc.frequency.value=f*between(.97,1.03);this.envelope(osc,osc,level,duration,t,.012,0,true);osc.start(t);osc.stop(t+duration+.02);}
   update(time,sky,stage,ritual,pour,emptyHeight,heat){
     if(!this.ctx||this.ctx.state!=='running'||this.muted)return;
     const now=this.ctx.currentTime, night=clamp(sky-1);
@@ -166,11 +168,11 @@ export class PorchAudio {
     this.leaves.gain.gain.setTargetAtTime((.021+gust*.024)*(1-night*.35),now,2);
     this.leaves.filter.frequency.setTargetAtTime(680+gust*220,now,2);
     this.focus.frequency.setTargetAtTime(lerp(3300,1600,ritual),now,.8);
-    this.stream.gain.gain.setTargetAtTime(pour*.105,now,.12);
-    this.splash.gain.gain.setTargetAtTime(pour*.086,now,.15);
+    this.stream.gain.gain.setTargetAtTime(pour*.22,now,.12);
+    this.splash.gain.gain.setTargetAtTime(pour*.18,now,.15);
     this.vessel.filter.frequency.setTargetAtTime(clamp(343/(4*Math.max(.018,emptyHeight)),300,2200),now,.18);
     this.vessel.gain.gain.setTargetAtTime(pour*.018,now,.12);
-    this.hearth.gain.gain.setTargetAtTime(heat*.048,now,.5);
+    this.hearth.gain.gain.setTargetAtTime(heat*.21,now,.5);
     const timed=(name,delay)=>{
       if(time<(this.next[name]??0))return;
       this.event(name);this.next[name]=time+delay;

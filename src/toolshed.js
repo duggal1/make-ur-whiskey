@@ -244,6 +244,7 @@ export class Toolshed extends AssetForge {
       },512);
       const stamp=put(g,mesh(new T.PlaneGeometry(.255,.255),new T.MeshStandardMaterial({map:brand,transparent:true,depthWrite:false,roughness:.98})),0,.857,0);stamp.rotation.x=-Math.PI/2;
       g.userData.stamp=stamp;
+      const surface=put(g,new T.Mesh(new T.CircleGeometry(1,64),new T.MeshPhysicalMaterial({color:0xb27635,roughness:.17,metalness:.07,clearcoat:.9})),0,.032,0);surface.rotation.x=-Math.PI/2;surface.visible=false;g.userData.liquid=surface;
       for(const [k,y] of [.027,.108,.254,.59,.748,.816].entries()){
         const r=radius+bow*Math.sin(Math.PI*y/height)**.78;
         put(g,lathe([[r,y],[r+.005,y+.001],[r+.008,y+.004],[r+.007,y+.038],[r+.005,y+.041],[r,y+.042]],steel,false));

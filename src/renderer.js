@@ -106,7 +106,7 @@ export async function graphics(canvas,scene,camera){
         if(Math.abs(next-ratio)>.025){ratio=next;applySize();}
         interval=0;
       }
-      const exposure=sky<1?lerp(1.00,1.115,sky):lerp(1.115,1.59,(sky-1)**.75);
+      const exposure=sky<1?lerp(1.08,1.18,sky):lerp(1.18,1.64,(sky-1)**.75);
       renderer.toneMappingExposure=lerp(renderer.toneMappingExposure,exposure*(1+gesture*.043),decay(1.3,dt));
       pipe.render();
     }

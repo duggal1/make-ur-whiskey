@@ -30,10 +30,10 @@ const chapterTools=[
   [tool('crank','Turn the crank',.92,'grain',.013),tool('stir','Stir the mash',1.03,'mash',.011),tool('drain','Drain the mash',.78,'mash',.009),tool('cool','Cool it down',.53,'clink',.009)],
   [tool('pitch','Pour in the yeast',.65,'mash',.010),null,tool('measure','Check the wash',.68,'clink',.013)],
   [tool('washStill','Light the first still',1.12,'copper',.008),tool('spiritStill','Start the second still',.95,'copper',.009),null],
-  [tool('inspectCask','Check the cask',.79,'wood',.011),tool('fillCask','Fill the cask',1.14,'wood',.009)],
+  [tool('inspectCask','Check the cask',.79,'wood',.011),tool('fillCask','Fill the cask',3.7,'mash')],
   [tool('age','Let it rest',1.88,'wood'),tool('thief','Draw a sample',.68,'clink',.018),tool('finish','Settle the whisky',.67,'wood',.010)],
-  [tool('filter','Get it ready',.63,'clink',.009),tool('fill','Fill the bottle',1.02,'clink',.008),tool('seal','Seal the bottle',.76,'cork',.012)],
-  [tool('cork','Pull the cork',.54,'cork',.013),tool('pour','Pour the whisky',1.35,'clink',.005),tool('swirl','Swirl the glass',.65,'clink',.014),tool('sip','Take a sip',.58,'exhale',.011)]
+  [tool('filter','Get it ready',.63,'clink',.009),tool('fill','Fill the bottle',3.2,'mash'),tool('seal','Seal the bottle',.76,'cork',.012)],
+  [tool('cork','Pull the cork',.54,'cork',.013),tool('pour','Pour the whisky',3.0,'mash'),tool('swirl','Swirl the glass',.65,'clink',.014),tool('sip','Take a sip',.58,'exhale',.011)]
 ];
 const followups={lift:'sort',sort:'weigh',spread:'turn',drain:'cool'};
 export function maltVerdict(b){
@@ -66,7 +66,7 @@ export class SingleMalt {
     this.record=load(store);
     this.record.settings??=load('cask-and-corn/v1').settings;
     this.batch={...startBatch(),...this.record.batch};
-    this.ritual=ritual;this.held='';this.message='';this.revision=0;this.soundClock=0;this.transition=0;
+    this.ritual=ritual;this.held='';this.message='';this.revision=0;this.soundClock=0;this.transition=0;this.transferLead=0;
   }
   checkpoint(){
     this.record.batch={...this.batch};
@@ -100,6 +100,9 @@ export class SingleMalt {
   get cue(){
     const b=this.batch;
     if(this.cuttingStage)return b.cutting?'Collecting hearts':b.run>.69?'Collecting feints':'First drops';
+    if(b.stage===5&&b.phase===1&&b.work)return `${Math.round(b.work*100)}% filled`;
+    if(b.stage===7&&b.phase===1)return `${Math.round(b.fill*700)} / 700 mL`;
+    if(b.stage===8&&b.phase===1)return `${Math.round(b.pour*1000)} mL in the glass`;
     if(b.stage===6&&b.phase===0&&b.work)return `${Math.floor(b.age)} years`;
     if(b.stage===6&&b.phase>=2&&b.sampled)return `${this.verdict.color} · ${this.verdict.aroma}`;
     if(b.stage===0&&b.mass)return 'Barley weighed';
@@ -165,7 +168,7 @@ export class SingleMalt {
   press(id){
     const b=this.batch;
     if(this.activeTool?.id===id){
-      if(this.held!==id){this.held=id;this.ritual(this.activeTool.sound,false);}
+      if(this.held!==id){this.held=id;this.transferLead=0;this.ritual(this.activeTool.sound,false);}
       return;
     }
     if(id==='openCut'&&b.stage===4&&b.phase===2){
@@ -194,7 +197,9 @@ export class SingleMalt {
     }
     if(b.stage===7&&b.phase===0&&!this.held)this.tap('filter');
     if(this.held&&this.held===tool?.id){
-      this.use(dt/tool.seconds);
+      const transfer=['fillCask','fill','pour'].includes(tool.id);
+      this.transferLead+=dt;
+      if(!transfer||this.transferLead>=.65)this.use(dt/tool.seconds);
       if(this.held&&this.soundClock<=0&&['crank','stir','sort','turn','washStill','kiln'].includes(tool.id)){
         this.ritual(tool.sound,false);this.soundClock=.34;
       }

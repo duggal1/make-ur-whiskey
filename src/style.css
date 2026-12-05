@@ -202,17 +202,17 @@ button:disabled:hover{background:var(--control)}
 .settings-body{gap:18px}
 .settings-group h3{margin:0 0 2px 4px;font-size:14px;font-weight:500;color:#f4ebd6}
 .setting-dropdown{min-width:0}
-.setting-dropdown summary,.setting-range{
+.setting-dropdown .setting-trigger,.setting-range{
   box-sizing:border-box;min-height:44px;padding:0 14px;background:var(--control);box-shadow:var(--in-control);
   border-radius:22px;display:flex;align-items:center;gap:10px;cursor:var(--cursor-point);
   -webkit-backdrop-filter:blur(var(--control-blur));backdrop-filter:blur(var(--control-blur));
 }
-.setting-dropdown summary{list-style:none;font-size:14px}
-.setting-dropdown summary::-webkit-details-marker{display:none}
-.setting-dropdown summary:focus-visible{outline:2px solid #faf5dc;outline-offset:3px}
+.setting-dropdown .setting-trigger{list-style:none;font-size:14px}
+.setting-dropdown .setting-trigger::-webkit-details-marker{display:none}
+.setting-dropdown .setting-trigger:focus-visible{outline:2px solid #faf5dc;outline-offset:3px}
 .setting-current{margin-left:auto;color:#e5d6b4;white-space:nowrap;font-size:13px}
 .setting-chevron{width:7px;height:7px;flex:none;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg) translateY(-2px);transition:transform 150ms var(--ease)}
-.setting-dropdown[open] .setting-chevron{transform:rotate(225deg)}
+.setting-trigger[aria-expanded=true] .setting-chevron{transform:rotate(225deg)}
 .setting-options{display:grid;gap:5px;margin-top:6px;padding:5px;background:#18251f78;box-shadow:var(--in-control);border-radius:22px}
 .setting-option{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;padding:8px 13px;min-height:48px;border-radius:17px;font-size:14px}
 .setting-option small{font-size:12px;color:#ded9ca;line-height:1.3}
@@ -232,4 +232,13 @@ button:disabled:hover{background:var(--control)}
 }
 @media(max-width:350px){#top .brand{font-size:16px;white-space:normal}}
 @media(max-height:470px) and (orientation:landscape){#settings{inset:8px calc(10px + env(safe-area-inset-right)) 8px auto;max-height:calc(100dvh - 16px)}}
-@media(prefers-reduced-transparency:reduce){#settings,.setting-dropdown summary,.setting-range{background:#29352e;backdrop-filter:none;-webkit-backdrop-filter:none}}
+@media(prefers-reduced-transparency:reduce){#settings,.setting-dropdown .setting-trigger,.setting-range{background:#29352e;backdrop-filter:none;-webkit-backdrop-filter:none}}
+
+.setting-trigger{width:100%;text-align:left}
+.setting-trigger[aria-expanded=true]{background:var(--raised)}
+#barrel-controls{display:flex;justify-content:center;gap:8px;margin-top:9px}
+#barrel-controls button,#inspect-barrel{font-size:13px}
+#game.inspecting #cue-actions{display:none}
+#game.inspecting #progress{display:none}
+#choices{z-index:5}
+#choices-toggle{touch-action:manipulation}

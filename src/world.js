@@ -63,7 +63,7 @@ function terrain(size,steps,centerZ,material,cutout=0){
     out.copy(colors[0]).lerp(colors[1],parcel).lerp(colors[2],fallow);
     out.lerp(colors[4],detail*.13+stroke*.23*parcel+ease(.60,1.14,field)*.24).lerp(colors[3],distant*.57);
     const hillShade=.97+.058*Math.sin(x*.21+.25*z)*Math.sin(z*.13-.064*x);
-    out.multiplyScalar((.91+.14*detail)*hillShade);out.toArray(tint,i*3);
+    out.multiplyScalar((.92+.18*detail)*hillShade);out.toArray(tint,i*3);
   }
   if(cutout){
     const index=geo.index.array, keep=[];
@@ -201,21 +201,21 @@ function villa(x,z){
   house.position.set(x,landHeight(x,z)-.23,z);house.rotation.y=.27;
   return {house,windows};
 }
-function grassTuft(){
+function grassTuft(blades=5,segments=3){
   const p=[],index=[],color=[],rng=random(48);
-  for(let i=0;i<5;i++){
+  for(let i=0;i<blades;i++){
     const angle=rng()*tau,spread=rng()*.073,slope=.052+rng()*.11;
     const length=.135+rng()*.27,x=Math.cos(angle)*spread,z=Math.sin(angle)*spread;
     const dx=Math.cos(angle),dz=Math.sin(angle);
     const width=.006+rng()*.009,start=p.length/3;
-    for(let j=0;j<4;j++){
-      const t=j/3,w=width*(1-t**1.3),bend=t*t*slope;
+    for(let j=0;j<=segments;j++){
+      const t=j/segments,w=width*(1-t**1.3),bend=t*t*slope;
       for(const side of [-1,1]){
         p.push(x+dx*bend+dz*w*side,length*(t-.18*t**3),z+dz*bend-dx*w*side);
         const l=.42+t*.41;
         color.push(l*.87,l,l*.66);
       }
-      if(j<3){
+      if(j<segments){
         const k=start+j*2;index.push(k,k+2,k+1,k+1,k+2,k+3);
       }
     }
@@ -265,7 +265,7 @@ function plantGrass(scene,clock){
   material.positionNode=positionLocal.add(vec3(gust.mul(h).mul(.25),0,gust.mul(h).mul(.153)));
   const patches=[];
   for(let row=0;row<4;row++)for(let col=0;col<7;col++){
-    const max=row<2?1370:840,geo=g.clone(),patch=new T.InstancedMesh(geo,material,max);
+    const max=row<2?1650:1100,geo=g.clone(),patch=new T.InstancedMesh(geo,material,max);
     const roots=new Float32Array(max*2);let n=0;
     for(let i=0;i<max;i++){
       const x=(col-3.5)*6+rng()*6,z=-3.2-row*5.0-rng()*5.0;
@@ -286,6 +286,23 @@ function plantGrass(scene,clock){
     scene.add(patch);patches.push({patch,total:n});
   }
   g.dispose();return patches;
+}
+function distantGrass(scene,height){
+  const rng=random(817),geometry=grassTuft(3,1);
+  const material=new T.MeshStandardMaterial({color:0xb9c59b,roughness:1,vertexColors:true,side:T.DoubleSide});
+  const obj=new T.Object3D(),tint=new T.Color(),patches=[];
+  for(let row=0;row<6;row++)for(let col=0;col<10;col++){
+    const max=row<3?680:420,patch=new T.InstancedMesh(geometry,material,max);let n=0;
+    for(let i=0;i<max;i++){
+      const x=(col-5)*17+rng()*17,z=-23-row*21-rng()*21;
+      const t=(3.3-z)/68;if(t>=0&&t<=1&&Math.abs(x-roadLine(t)[0])<1.05)continue;
+      const size=(1.2+rng()*1.9)*(row<3?1:1.38);
+      obj.position.set(x,height(x,z)-.02,z);obj.rotation.set(0,rng()*tau,0);obj.scale.set(size*1.55,size,size*1.55);obj.updateMatrix();patch.setMatrixAt(n,obj.matrix);
+      tint.setHSL(.15+rng()*.085,.24+rng()*.17,.38+rng()*.25);patch.setColorAt(n,tint);n++;
+    }
+    patch.count=n;patch.computeBoundingSphere();scene.add(patch);patches.push({patch,total:n});
+  }
+  return patches;
 }
 export class World {
   constructor(scene,forge) {
@@ -401,6 +418,7 @@ export class World {
         landHeight(wx+step,wz+step)*(sx+sz-1)+ex*(1-sz)+ez*(1-sx);
       return result-(near(x,z)?.009:.045);
     };
+    this.distantGrass=distantGrass(scene,groundHeight);
     this.meadow=new Meadow(scene,groundHeight,(x,z)=>{
       if(Math.abs(x)<4.35&&z>-2.77&&z<3.80)return true;
       const t=(3.3-z)/68;
@@ -413,6 +431,7 @@ export class World {
     this.vines.count=tier==='Low'||tier==='Mobile'?600:780;
     const density=tier==='Mobile'?.42:tier==='Low'?.57:tier==='Medium'?.85:1;
     for(const {patch,total} of this.grass)patch.count=Math.ceil(total*density);
+    for(const {patch,total} of this.distantGrass)patch.count=Math.ceil(total*(tier==='Mobile'?.25:tier==='Low'?.36:tier==='Medium'?.58:tier==='High'?.8:1));
     this.olives.count=this.trunks.count=tier==='Mobile'?91:116;
     for(const object of this.shadows)object.castShadow=tier==='Ultra'||tier==='4K';
   }

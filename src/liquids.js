@@ -114,6 +114,10 @@ export class Liquids {
       color:0xd09450,roughness:.078,metalness:.19,clearcoat:1,transparent:true,opacity:.78,depthWrite:false,ior:1.355
     }));
     scene.add(this.stream);this.stream.visible=false;
+    this.streamParts=new T.InstancedMesh(new T.CylinderGeometry(1,1,1,8,1),this.stream.material,18);
+    this.streamParts.frustumCulled=false;this.streamParts.visible=false;scene.add(this.streamParts);
+    this.streamDummy=new T.Object3D();this.streamAxis=new T.Vector3(0,1,0);
+    this.streamA=new T.Vector3();this.streamB=new T.Vector3();this.streamDelta=new T.Vector3();
     this.rings=Array.from({length:4},()=>{
       const ring=new T.Mesh(new T.TorusGeometry(1,.026,5,64),new T.MeshBasicMaterial({
         color:0xffd39a,opacity:0,transparent:true,depthWrite:false
@@ -172,29 +176,23 @@ export class Liquids {
     }
   }
   splash(dt,time,amount,start,end,gpuParticles){
-    this.stream.visible=amount>.025;
-    if(this.stream.visible){
-      const displacement=end.clone().sub(start);
+    this.stream.visible=false;
+    this.streamParts.visible=amount>.025&&start.y>end.y+.01;
+    if(this.streamParts.visible){
       const duration=clamp(Math.sqrt(Math.max(.0005,2*(start.y-end.y)/9.81)),.045,.37);
-      const initial=displacement.clone().multiplyScalar(1/duration);
-      initial.y+=4.905*duration;
-      const samples=[];
-      for(let i=0;i<=12;i++){
-        const t=i/12*duration,world=start.clone().addScaledVector(initial,t);
-        world.y-=4.905*t*t;world.x+=Math.sin(time*43+t*37)*.0013*i/12;
-        samples.push(world);
+      const initial=this.streamDelta.copy(end).sub(start).multiplyScalar(1/duration);initial.y+=4.905*duration;
+      const point=(out,t)=>{out.copy(start).addScaledVector(initial,t);out.y-=4.905*t*t;};
+      const dummy=this.streamDummy,axis=this.streamAxis,count=this.streamParts.count;
+      point(this.streamA,0);
+      for(let i=0;i<count;i++){
+        const t=(i+1)/count*duration;point(this.streamB,t);
+        dummy.position.copy(this.streamA).lerp(this.streamB,.5);
+        const length=this.streamA.distanceTo(this.streamB);
+        dummy.quaternion.setFromUnitVectors(axis,this.streamA.sub(this.streamB).normalize());
+        const radius=.0035*Math.sqrt(amount)*clamp(1.12-i/count*.3,.7,1.1);
+        dummy.scale.set(radius,length+.0009,radius);dummy.updateMatrix();this.streamParts.setMatrixAt(i,dummy.matrix);this.streamA.copy(this.streamB);
       }
-      const path=new T.CatmullRomCurve3(samples);
-      const tube=new T.TubeGeometry(path,26,.0042*Math.sqrt(amount),9,false);
-      const p=tube.attributes.position;
-      for(let i=0;i<p.count;i++){
-        const row=Math.floor(i/10), t=row/26, center=path.getPointAt(t);
-        const speed=Math.hypot(initial.x,initial.y-9.81*t*duration);
-        const radiusScale=clamp(Math.sqrt(Math.max(.06,initial.length())/Math.max(.05,speed)),.52,1.32);
-        p.setXYZ(i,lerp(center.x,p.getX(i),radiusScale),lerp(center.y,p.getY(i),radiusScale),lerp(center.z,p.getZ(i),radiusScale));
-      }
-      this.stream.geometry.dispose();this.stream.geometry=tube;
-      this.lastSwap=time;
+      this.streamParts.instanceMatrix.needsUpdate=true;this.lastSwap=time;
     }
     if(gpuParticles)this.wave.advance(dt,time,amount);
     if(gpuParticles&&time-this.lastSwap<.66&&this.lastSwap>0) this.droplets.update(dt,time,amount,end);
