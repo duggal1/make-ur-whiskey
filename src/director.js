@@ -59,12 +59,15 @@ export class Director {
   update(batch,settings,dt,time,subject,station){
     this.ritual*=Math.exp(-dt*(this.kind==='exhale'?.56:1.64));
     this.sway*=Math.exp(-dt*4);
-    const fov=(!batch||this.wide)?48:39;
+    const narrow=easePortrait(this.camera.aspect);
+    // Widen in portrait so the tool being used stays in frame (at 39° vertical
+    // the horizontal field is only ~19° on a phone, which cropped the sampler
+    // and its glass off-screen left during the sample draw).
+    const fov=(!batch||this.wide)?48:39+narrow*18;
     const nextFov=lerp(this.camera.fov,fov,decay(5,dt));
     if(Math.abs(nextFov-this.camera.fov)>.02){this.camera.fov=nextFov;this.camera.updateProjectionMatrix();}
     if(this.exploring){this.fly(dt);return;}
     const reduced=settings.motion,shot=batch?shots[station]:hero;
-    const narrow=easePortrait(this.camera.aspect);
     const breath=reduced?0:.0028*Math.sin(time*1.36);
     const sip=this.kind==='exhale'?this.ritual:0;
     const subjectX=subject.x-this.station.x;

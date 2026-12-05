@@ -291,7 +291,11 @@ function failure(error){
         const sample=model.held==='thief'?b.work*.047:b.sampled?.047:0;
         liquids.level(props.glencairn,sample,b.entry,b.age,0,t);
         props.thief.rotation.z=model.held==='thief'?-b.work*.45:0;
-        focusPoint.set(.19,.58,-.07);break;
+        // Frame the sampler and its glass while drawing the sample; the barrel
+        // otherwise fills the shot and pushes both off-screen (esp. portrait).
+        if(b.phase===1)focusPoint.set(-.16,tabletop+.055,.15);
+        else focusPoint.set(.19,.58,-.07);
+        break;
       }
       case 7:{
         const glass=props.glass;
