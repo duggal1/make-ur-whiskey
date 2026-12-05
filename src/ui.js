@@ -28,7 +28,7 @@ export class Interface {
     const saveSetting=(key,value,persist=true)=>{
       this.settings[key]=value;if(persist)model.settings(this.settings);onSetting(key,value);
     };
-    this.settingsPanel=new SettingsPanel(this.settings,saveSetting,()=>{model.release();this.closeChoices();});
+    this.settingsPanel=new SettingsPanel(this.settings,saveSetting,open=>{if(open){model.release();this.closeChoices();}onSetting('settingsVisible',open);});
     const soundLabel=()=>{
       sound.setAttribute('aria-label',this.settings.mute?'Unmute sound':'Mute sound');
       sound.setAttribute('aria-pressed',String(this.settings.mute));
@@ -120,7 +120,7 @@ export class Interface {
     this.choicesToggle.onclick=()=>this.choices.hidden?this.openChoices():this.closeChoices();
     get('choices-close').onclick=()=>this.closeChoices();
     document.addEventListener('keydown',event=>{
-      if(this.settingsPanel.dialog.open)return;
+      if(this.settingsPanel.isOpen)return;
       if(event.key==='Escape'){
         if(this.inspecting)this.endInspection();else if(!this.choices.hidden)this.closeChoices();else if(this.exploring)this.toggleExplore(false);else if(this.freePlaying)this.closeTasting();
       }
@@ -129,7 +129,7 @@ export class Interface {
       }
     });
   }
-  get paused(){return this.inspecting||this.exploring||!this.choices.hidden||this.settingsPanel.dialog.open;}
+  get paused(){return this.inspecting||this.exploring||!this.choices.hidden||this.settingsPanel.isOpen;}
   openChoices(){
     if(this.choicesToggle.hidden)return;
     this.model.release();

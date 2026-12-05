@@ -31,7 +31,7 @@
   <div class="top-actions glass">
     <button id="sky-toggle" class="icon" aria-label="Change time of day" title="Change time of day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 1h2v3h-2zm0 19h2v3h-2zM1 11h3v2H1zm19 0h3v2h-3zM3.5 5l1.4-1.5L7 5.7 5.6 7zm13.4 13.3 1.4-1.4 2.2 2.2-1.4 1.4zM17 5.7l2.1-2.2L20.5 5l-2.1 2zm-13.5 13.4 2.1-2.2L7 18.3l-2.1 2.2zM12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/></svg></button>
     <button id="sound" class="icon" aria-label="Mute sound" aria-pressed="false" title="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zm12.4.1 1.4-1.4a6 6 0 0 1 0 8.6l-1.4-1.4a4 4 0 0 0 0-5.8zm2.7-2.6 1.4-1.4a9.8 9.8 0 0 1 0 13.8l-1.4-1.4a7.8 7.8 0 0 0 0-11z"/></svg></button>
-    <button id="settings-open" class="icon" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><path d="M5 7h14M5 12h14M5 17h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="9" cy="7" r="2.4" stroke="currentColor" stroke-width="1.5" fill="#38443a"/><circle cx="15" cy="12" r="2.4" stroke="currentColor" stroke-width="1.5" fill="#38443a"/><circle cx="10" cy="17" r="2.4" stroke="currentColor" stroke-width="1.5" fill="#38443a"/></svg></button>
+    <button id="settings-open" type="button" class="icon" aria-label="Settings" aria-expanded="false" aria-haspopup="dialog" aria-controls="settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><path d="M5 7h14M5 12h14M5 17h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="9" cy="7" r="2.4" stroke="currentColor" stroke-width="1.5" fill="#38443a"/><circle cx="15" cy="12" r="2.4" stroke="currentColor" stroke-width="1.5" fill="#38443a"/><circle cx="10" cy="17" r="2.4" stroke="currentColor" stroke-width="1.5" fill="#38443a"/></svg></button>
     <button id="fullscreen" class="icon" hidden aria-label="Enter fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z"/></svg></button>
   </div>
 </header>
@@ -81,18 +81,7 @@
     <button id="restart" class="glass">Make another</button>
   </div>
 </section>
-<dialog id="settings" class="glass" aria-labelledby="settings-title">
-  <div class="settings-head"><h2 id="settings-title">Settings</h2><button id="settings-close" class="icon" aria-label="Close settings">×</button></div>
-  <div class="settings-body">
-    <div class="settings-group"><h3>Graphics</h3><div id="graphics-options"></div>
-      <p id="graphics-status" class="settings-note" role="status">Preparing renderer…</p>
-    </div>
-    <div class="settings-group"><h3>Sound</h3>
-      <label class="setting-range" for="ambient-volume"><span>Ambience</span><output id="ambient-value"></output><input id="ambient-volume" type="range" min="0" max="100" step="1"></label>
-      <label class="setting-range" for="effects-volume"><span>Sound effects</span><output id="effects-value"></output><input id="effects-volume" type="range" min="0" max="100" step="1"></label>
-    </div>
-  </div>
-</dialog>
+
 <p id="status" class="sr" aria-live="polite"></p>
 <div id="move-pad" aria-hidden="true" hidden><span id="move-thumb"></span></div>
 <div id="elevation" class="glass" hidden>
@@ -104,6 +93,25 @@
 </footer>
 <div id="fatal" class="glass" hidden role="alert"><p id="problem"></p><button id="retry" class="glass">Reload</button></div>
 </main>
+<div id="settings-overlay" hidden>
+  <section id="settings" class="glass" role="dialog" aria-modal="true" aria-labelledby="settings-title" tabindex="-1">
+    <header class="settings-head"><h2 id="settings-title">Settings</h2><button id="settings-close" class="icon" type="button" aria-label="Close settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/></svg></button></header>
+    <div class="settings-body">
+      <section class="settings-group" aria-labelledby="graphics-title">
+        <h3 id="graphics-title">Graphics</h3>
+        <div id="graphics-options"></div>
+        <p id="graphics-status" class="settings-note">Renderer warming up</p>
+      </section>
+      <section class="settings-group" aria-labelledby="sound-title">
+        <h3 id="sound-title">Sound</h3>
+        <label class="setting-range" for="ambient-volume"><span>Ambience</span><output id="ambient-value" for="ambient-volume"></output><input id="ambient-volume" type="range" min="0" max="100" step="1"></label>
+        <label class="setting-range" for="effects-volume"><span>Sound effects</span><output id="effects-value" for="effects-volume"></output><input id="effects-volume" type="range" min="0" max="100" step="1"></label>
+      </section>
+      <p id="settings-error" class="settings-note" role="alert" hidden></p>
+    </div>
+    <footer class="settings-footer"><button id="settings-done" class="glass" type="button">Done</button></footer>
+  </section>
+</div>
 <script type="module">
 document.getElementById('retry').onclick=()=>location.reload();
 const showError=message=>{

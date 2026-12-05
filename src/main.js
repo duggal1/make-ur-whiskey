@@ -108,6 +108,12 @@ function failure(error){
     }
   }
   function setting(key,value){
+    if(key==='settingsVisible'){
+      director.keys.clear();director.joystick.set(0,0);director.up=0;model.release();
+      for(const id of pointers.keys())if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
+      pointers.clear();canvas.classList.remove('is-grab');
+      gpu.resetPacing();
+    }
     if(key==='quality'&&rendered)setQuality(value);
     if(key==='hdr')gpu.setHDR(value);
     if(key==='fps')gpu.setFPS(value);
@@ -394,6 +400,7 @@ function failure(error){
   }
   let shadowSky=-1,spatialAt=0,statsAt=0;
   gpu.renderer.setAnimationLoop(()=>{
+    if(ui.settingsPanel.isOpen){audio.update(runtime,sky.position,ui.playing?model.sceneStage:-1,0,0,.04,0);return;}
     const frame=gpu.frame(performance.now());
     if(!frame||!gpu.ensureSize())return;
     const {dt,elapsed}=frame;
@@ -453,6 +460,7 @@ function failure(error){
     }
   }
   canvas.onpointerdown=event=>{
+    if(ui.settingsPanel.isOpen)return;
     canvas.setPointerCapture(event.pointerId);
     const point={x:event.clientX,y:event.clientY,tool:''};
     const active=ui.playing&&!ui.paused;
@@ -527,7 +535,7 @@ function failure(error){
   const cameraKeys=['w','a','s','d','arrowleft','arrowright','arrowup','arrowdown','q','e','shift'];
   window.addEventListener('keydown',event=>{
     const key=event.key.toLowerCase();
-    if(ui.settingsPanel.dialog.open||!cameraKeys.includes(key)||event.altKey||event.metaKey||event.ctrlKey||event.target.closest?.('input,select,button,summary'))return;
+    if(ui.settingsPanel.isOpen||!cameraKeys.includes(key)||event.altKey||event.metaKey||event.ctrlKey||event.target.closest?.('input,select,button,summary'))return;
     if(!ui.exploring&&['w','a','s','d','q','e'].includes(key))ui.toggleExplore(true,false);
     if(!ui.exploring)return;
     event.preventDefault();director.keys.add(key);

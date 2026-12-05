@@ -79,7 +79,8 @@ export async function graphics(canvas,scene,camera){
       if(next===quality&&!dirty)return;
       quality=next;dirty=true;interval=0;average=0;
     },
-    setFPS(value){target=['30','60','120'].includes(String(value))?Number(value):60;nextFrame=0;lastFrame=0;average=0;interval=0;sampleTime=0;samples=0;measured=0;},
+    resetPacing(){nextFrame=0;lastFrame=0;lastTick=0;average=0;interval=0;sampleTime=0;samples=0;},
+    setFPS(value){target=['30','60','120'].includes(String(value))?Number(value):60;this.resetPacing();measured=0;},
     frame(now){
       if(document.hidden){nextFrame=0;lastFrame=0;lastTick=0;return null;}
       const tickGap=lastTick?now-lastTick:Infinity;lastTick=now;
