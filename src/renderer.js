@@ -4,7 +4,8 @@ import { clamp,decay,lerp } from './math.js';
 
 export const mobileDevice=matchMedia('(pointer: coarse)').matches ||
   /iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent));
-const pixels={Mobile:820_000,Low:1_050_000,Medium:1_510_000};
+const pixels={Mobile:740_000,Low:850_000,Medium:1_510_000,High:2_550_000,Ultra:4_150_000};
+const minimum={Mobile:330_000,Low:360_000,Medium:480_000,High:600_000,Ultra:760_000};
 
 async function extendedCanvas(adapter,display){
   if(!display.matches)return false;
@@ -42,7 +43,9 @@ export async function graphics(canvas,scene,camera){
   pipe.outputColorTransform=false;
   pipe.outputNode=vec4(graded.rgb.add(smoothstep(1.4,5,luma).mul(hdr).mul(.23)),1);
   const defaultTier=mobileDevice?'Mobile':'Medium',focus=uniform(.78);
-  let quality=defaultTier,ratio=1,floor=1,ceiling=1,average=16.7,interval=0;
+  let quality=defaultTier,ratio=1,floor=1,ceiling=1,average=0,interval=0,target=60;
+  let lastFrame=0,nextFrame=0,sampleTime=0,samples=0,measured=0,lastTick=0,fastDisplay=false;
+  const effectiveTarget=()=>target===120&&!fastDisplay?60:target;
   let width=0,height=0,dpr=0,dirty=true;
   const surface=canvas.parentElement;
   const resized=()=>{dirty=true;};
@@ -63,7 +66,7 @@ export async function graphics(canvas,scene,camera){
       if(w<48||h<48)return false;
       width=Math.floor(w);height=Math.floor(h);dpr=devicePixelRatio;
       ceiling=Math.min(dpr,Math.sqrt(pixels[quality]/(width*height)));
-      floor=Math.min(ceiling,Math.sqrt((mobileDevice?390_000:590_000)/(width*height)));
+      floor=Math.min(ceiling,Math.sqrt(minimum[quality]/(width*height)));
       ratio=ceiling;applySize();dirty=false;
     }
     return true;
@@ -71,14 +74,36 @@ export async function graphics(canvas,scene,camera){
   return {
     renderer,focus,display,extended,ensureSize,mobile:mobileDevice,
     get quality(){return quality;},
-    setQuality(tier){quality=Object.hasOwn(pixels,tier)?tier:defaultTier;dirty=true;interval=0;average=16.7;},
+    setQuality(tier){
+      const next=Object.hasOwn(pixels,tier)?tier:defaultTier;
+      if(next===quality&&!dirty)return;
+      quality=next;dirty=true;interval=0;average=0;
+    },
+    setFPS(value){target=['30','60','120'].includes(String(value))?Number(value):60;nextFrame=0;lastFrame=0;average=0;interval=0;sampleTime=0;samples=0;measured=0;},
+    frame(now){
+      if(document.hidden){nextFrame=0;lastFrame=0;lastTick=0;return null;}
+      const tickGap=lastTick?now-lastTick:Infinity;lastTick=now;
+      if(tickGap>=5&&tickGap<12)fastDisplay=true;
+      const budget=1000/effectiveTarget();
+      if(nextFrame&&now+1.2<nextFrame)return null;
+      const elapsed=lastFrame?now-lastFrame:budget;
+      if(elapsed>500){average=0;interval=0;sampleTime=0;samples=0;}
+      else if(lastFrame){sampleTime+=elapsed;samples++;if(sampleTime>=1000){measured=samples*1000/sampleTime;sampleTime=0;samples=0;}}
+      lastFrame=now;
+      nextFrame=nextFrame&&now-nextFrame<budget?nextFrame+budget:now+budget;
+      return {dt:clamp(elapsed/1000,.001,.085),elapsed:Math.min(elapsed,100)};
+    },
+    stats(){return {fps:measured,target:effectiveTarget(),quality,scale:ceiling?ratio/ceiling:1};},
     setHDR(enabled){hdr.value=Number(enabled&&extended&&display.matches);},
-    render(dt,sky,gesture){
+    render(dt,sky,gesture,elapsed){
       if(!ensureSize())return;
-      average=lerp(average,dt*1000,.12);interval+=dt;
-      if(interval>=.48){
-        const next=clamp(ratio*(average>24?.84:average>19?.94:average<16.3?1.035:1),floor,ceiling);
-        if(Math.abs(next-ratio)>.016){ratio=next;applySize();}
+      const budget=1000/effectiveTarget();
+      average=average?lerp(average,elapsed,.10):elapsed;interval+=dt;
+      // Hysteresis avoids reallocating render targets every few frames.
+      if(interval>=1.25){
+        const factor=average>budget*1.48?.86:average>budget*1.18?.94:average<budget*1.04?1.04:1;
+        const next=clamp(ratio*factor,floor,ceiling);
+        if(Math.abs(next-ratio)>.025){ratio=next;applySize();}
         interval=0;
       }
       const exposure=sky<1?lerp(1.00,1.115,sky):lerp(1.115,1.59,(sky-1)**.75);

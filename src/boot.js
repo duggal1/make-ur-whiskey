@@ -12,17 +12,17 @@ let scene;
 const status=document.getElementById('scene-status');
 const display=matchMedia('(dynamic-range: high)');
 const ui=new Interface(model,display,(key,value)=>{
-  if(key==='mute'||key==='volume')audio.setVolume(ui.settings.volume/100,ui.settings.mute);
+  if(['mute','volume','ambientVolume','effectsVolume'].includes(key))audio.setVolume(ui.settings.volume/100,ui.settings.mute,ui.settings.ambientVolume/100,ui.settings.effectsVolume/100);
   scene?.setting(key,value);
 },()=>void audio.start().catch(console.error),(enabled,overview)=>{
   model.release();
   scene?.explore(enabled,overview);
 });
-audio.setVolume(ui.settings.volume/100,ui.settings.mute);
+audio.setVolume(ui.settings.volume/100,ui.settings.mute,ui.settings.ambientVolume/100,ui.settings.effectsVolume/100);
 // Keep interface feedback separate from the spatial sounds of physical tools.
 document.getElementById('game').addEventListener('click',event=>{
   const button=event.target.closest('button');
-  if(!button||button.disabled||button.id==='perform'||button.id==='retry'||ui.settings.mute)return;
+  if(!button||button.disabled||button.id==='perform'||button.id==='retry'||button.id==='settings-open'||button.id==='settings-close'||ui.settings.mute)return;
   void audio.start().then(()=>audio.event('ui')).catch(console.error);
 });
 performance.mark('cask:ledger-ready');

@@ -1,3 +1,4 @@
+import { SettingsPanel,normalizeSettings } from './settings.js';
 const get=id=>document.getElementById(id);
 const skies=['Day','Sunset','Night'];
 const skyLabels={Day:'Daylight',Sunset:'Golden hour',Night:'Aqua night'};
@@ -13,8 +14,8 @@ const extras={
 export class Interface {
   constructor(model,display,onSetting,onPlay,onExplore){
     this.model=model;this.playing=false;this.exploring=false;this.last=-1;
-    this.settings={time:'Auto',motion:matchMedia('(prefers-reduced-motion: reduce)').matches,
-      mute:false,volume:59,...model.record.settings,quality:'Auto',hdr:display.matches};
+    this.settings=normalizeSettings({time:'Auto',motion:matchMedia('(prefers-reduced-motion: reduce)').matches,
+      mute:false,volume:59,hdr:display.matches,...model.record.settings});
     if(!['Auto',...skies].includes(this.settings.time))this.settings.time='Auto';
     this.skyTone='Day';this.play=get('play');this.perform=get('perform');
     this.choices=get('choices');this.choicesToggle=get('choices-toggle');this.result=get('result');
@@ -24,9 +25,10 @@ export class Interface {
     this.status=get('status');this.steps=Array.from({length:model.total},()=>element('i'));
     get('steps').replaceChildren(...this.steps);
     const begin=get('begin'),explore=get('explore'),sound=get('sound'),sky=get('sky-toggle');
-    const saveSetting=(key,value)=>{
-      this.settings[key]=value;model.settings(this.settings);onSetting(key,value);
+    const saveSetting=(key,value,persist=true)=>{
+      this.settings[key]=value;if(persist)model.settings(this.settings);onSetting(key,value);
     };
+    this.settingsPanel=new SettingsPanel(this.settings,saveSetting,()=>{model.release();this.closeChoices();});
     const soundLabel=()=>{
       sound.setAttribute('aria-label',this.settings.mute?'Unmute sound':'Mute sound');
       sound.setAttribute('aria-pressed',String(this.settings.mute));
@@ -83,15 +85,16 @@ export class Interface {
     this.choicesToggle.onclick=()=>this.choices.hidden?this.openChoices():this.closeChoices();
     get('choices-close').onclick=()=>this.closeChoices();
     document.addEventListener('keydown',event=>{
+      if(this.settingsPanel.dialog.open)return;
       if(event.key==='Escape'){
         if(!this.choices.hidden)this.closeChoices();else if(this.exploring)this.toggleExplore(false);
       }
-      if(event.key===' '&&event.target.id==='view'&&this.playing&&!this.exploring){
+      if(event.key===' '&&event.target.id==='view'&&this.playing&&!this.paused){
         event.preventDefault();if(!event.repeat)this.perform.click();
       }
     });
   }
-  get paused(){return this.exploring||!this.choices.hidden;}
+  get paused(){return this.exploring||!this.choices.hidden||this.settingsPanel.dialog.open;}
   openChoices(){
     if(this.choicesToggle.hidden)return;
     this.choices.hidden=false;

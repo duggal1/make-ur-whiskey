@@ -101,7 +101,7 @@ function failure(error){
     const lightweight=gpu.quality==='Low'||gpu.quality==='Mobile';
     sky.sun.shadow.autoUpdate=false;
     sky.sun.shadow.needsUpdate=true;
-    const resolution=lightweight?768:1024;
+    const resolution=lightweight?768:gpu.quality==='Ultra'?2048:gpu.quality==='High'?1536:1024;
     if(sky.sun.shadow.mapSize.x!==resolution){
       sky.sun.shadow.map?.dispose();sky.sun.shadow.map=null;
       sky.sun.shadow.mapSize.set(resolution,resolution);
@@ -110,6 +110,7 @@ function failure(error){
   function setting(key,value){
     if(key==='quality'&&rendered)setQuality(value);
     if(key==='hdr')gpu.setHDR(value);
+    if(key==='fps')gpu.setFPS(value);
   }
   function explore(enabled,overview){
     director.explore(enabled,overview);
@@ -118,6 +119,7 @@ function failure(error){
   let rendered=false;
   setQuality(gpu.mobile?'Mobile':'Low');
   gpu.setHDR(ui.settings.hdr);
+  gpu.setFPS(ui.settings.fps);
   if(ui.exploring)explore(true,true);
 
   function microscope(){
@@ -348,11 +350,11 @@ function failure(error){
     bottleShadow.visible=bottle.group.visible&&pour===0;
     return pour;
   }
-  let previous=performance.now(),shadowSky=-1,spatialAt=0;
+  let shadowSky=-1,spatialAt=0,statsAt=0;
   gpu.renderer.setAnimationLoop(()=>{
-    const now=performance.now(),dt=clamp((now-previous)/1000,.001,.085);
-    previous=now;
-    if(!gpu.ensureSize())return;
+    const frame=gpu.frame(performance.now());
+    if(!frame||!gpu.ensureSize())return;
+    const {dt,elapsed}=frame;
     runtime+=dt;
     const stage=ui.playing?model.sceneStage:-1;
     const b=model.batch;
@@ -378,7 +380,8 @@ function failure(error){
       if(runtime-spatialAt>.085){audio.spatial(camera,director.direction,frameCenter);spatialAt=runtime;}
       audio.update(runtime,sky.position,stage,director.ritual,pour,.097-Math.max(.014,hero.optical.fill.value.w),stage===5?b.heat:stage===9&&model.held==='kiln'?.44:0);
       ui.sky(sky.position);
-      gpu.render(dt,sky.position,director.ritual);
+      gpu.render(dt,sky.position,director.ritual,elapsed);
+      if(runtime-statsAt>.85){ui.settingsPanel.stats(gpu.stats());statsAt=runtime;}
       if(!rendered){
         rendered=true;
         performance.mark('cask:first-frame');
@@ -410,7 +413,7 @@ function failure(error){
   canvas.onpointerdown=event=>{
     canvas.setPointerCapture(event.pointerId);
     const point={x:event.clientX,y:event.clientY,tool:''};
-    const active=ui.playing&&!ui.exploring;
+    const active=ui.playing&&!ui.paused;
     const cut=active&&model.batch.stage===4&&model.batch.phase===2;
     const tool=active&&model.activeTool;
     const target=cut?station(5).userData.safe:tool&&toolTarget();
@@ -473,7 +476,7 @@ function failure(error){
   const cameraKeys=['w','a','s','d','arrowleft','arrowright','arrowup','arrowdown','q','e','shift'];
   window.addEventListener('keydown',event=>{
     const key=event.key.toLowerCase();
-    if(!cameraKeys.includes(key)||event.altKey||event.metaKey||event.ctrlKey||event.target.closest?.('input,select,button,summary'))return;
+    if(ui.settingsPanel.dialog.open||!cameraKeys.includes(key)||event.altKey||event.metaKey||event.ctrlKey||event.target.closest?.('input,select,button,summary'))return;
     if(!ui.exploring&&['w','a','s','d','q','e'].includes(key))ui.toggleExplore(true,false);
     if(!ui.exploring)return;
     event.preventDefault();director.keys.add(key);
