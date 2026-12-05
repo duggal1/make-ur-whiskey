@@ -19,6 +19,8 @@ export class Interface {
     this.skyTone='Day';this.play=get('play');this.perform=get('perform');
     this.choices=get('choices');this.choicesToggle=get('choices-toggle');this.result=get('result');
     this.marker=get('target');this.readout=get('readout');this.progress=get('progress');
+    const measureCue=()=>get('game').style.setProperty('--cue-height',`${Math.ceil(this.play.getBoundingClientRect().height)}px`);
+    new ResizeObserver(measureCue).observe(this.play);
     this.status=get('status');this.steps=Array.from({length:model.total},()=>element('i'));
     get('steps').replaceChildren(...this.steps);
     const begin=get('begin'),explore=get('explore'),sound=get('sound'),sky=get('sky-toggle');
@@ -99,8 +101,10 @@ export class Interface {
   }
   closeChoices(){
     if(this.choices.hidden)return;
+    const hadFocus=this.choices.contains(document.activeElement);
     this.choices.hidden=true;
     this.choicesToggle.setAttribute('aria-expanded','false');
+    if(hadFocus&&!this.choicesToggle.hidden)this.choicesToggle.focus({preventScroll:true});
   }
   renderChoices(){
     const model=this.model,controls=get('controls');

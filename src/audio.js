@@ -18,11 +18,12 @@ export class PorchAudio {
     const limiter=ctx.createDynamicsCompressor();
     limiter.threshold.value=-13;limiter.knee.value=8;limiter.ratio.value=12;
     limiter.attack.value=.008;limiter.release.value=.16;
+    master.gain.value=0;
     master.connect(limiter).connect(ctx.destination);
     const focus=this.focus=ctx.createBiquadFilter();focus.type='lowpass';focus.Q.value=.28;focus.frequency.value=12500;
     this.sound=ctx.createGain();this.ambience=ctx.createGain();
     this.sound.connect(master);this.ambience.connect(focus).connect(master);
-    const impulse=ctx.createBuffer(2,Math.floor(ctx.sampleRate*.66),ctx.sampleRate);
+    const impulse=ctx.createBuffer(2,Math.floor(ctx.sampleRate*.92),ctx.sampleRate);
     for(let channel=0;channel<2;channel++){
       const samples=impulse.getChannelData(channel), tapTimes=[.019,.036,.053,.081,.111,.168];
       let previous=0;
@@ -31,17 +32,20 @@ export class PorchAudio {
         previous=.52*previous+between(-.48,.48);
         let reflections=0;
         for(const tap of tapTimes)reflections+=Math.exp(-Math.abs(t-tap-channel*.0017)*1530)*.14;
-        samples[i]=previous*(reflections+.12*Math.exp(-t*8.7));
+        samples[i]=previous*(reflections+.11*Math.exp(-t*6.8));
       }
     }
     const room=ctx.createConvolver(),send=ctx.createGain();
-    room.buffer=impulse;send.gain.value=.083;
+    room.buffer=impulse;send.gain.value=.12;
     this.sound.connect(room).connect(send).connect(master);
     this.noise=ctx.createBuffer(1,ctx.sampleRate*12,ctx.sampleRate);
     const samples=this.noise.getChannelData(0);
     for(let i=0;i<samples.length;i++)samples[i]=between(-1,1);
-    this.air=this.bed('lowpass',460,.51,this.ambience);
-    this.leaves=this.bed('bandpass',1370,.62,this.ambience);
+    this.air=this.bed('lowpass',460,.51,this.ambience,-.48);
+    this.airFar=this.bed('lowpass',340,.57,this.ambience,.54);
+    this.leaves=this.bed('bandpass',1370,.62,this.ambience,-.64);
+    this.valley=this.bed('bandpass',820,.61,this.ambience,.64);
+    this.brook=this.bed('bandpass',1160,.68,this.ambience,.32);
     this.stream=this.bed('bandpass',1470,.81,this.sound);
     this.splash=this.bed('bandpass',560,.65,this.sound);
     this.vessel=this.bed('bandpass',1600,2.1,this.sound);
@@ -53,11 +57,14 @@ export class PorchAudio {
     this.volume=value;this.muted=muted;
     if(this.ctx)this.master.gain.setTargetAtTime(muted?0:value**1.65,this.ctx.currentTime,.07);
   }
-  bed(type,frequency,q,target){
+  bed(type,frequency,q,target,pan=null){
     const ctx=this.ctx,source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
     source.buffer=this.noise;source.loop=true;
     filter.type=type;filter.Q.value=q;filter.frequency.value=frequency;gain.gain.value=0;
-    source.connect(filter).connect(gain).connect(target);source.start(0,between(0,10));
+    source.connect(filter).connect(gain);
+    if(pan!==null){const stereo=ctx.createStereoPanner();stereo.pan.value=pan;gain.connect(stereo).connect(target);}
+    else gain.connect(target);
+    source.start(0,between(0,10));
     return {filter,gain};
   }
   burst(frequency,q,level,duration,{pan=0,delay=0,attack=.009,ambient=false,lowpass=0}={}){
@@ -109,9 +116,14 @@ export class PorchAudio {
     }
   }
   event(kind){
-    if(!this.ctx)return;
+    if(!this.ctx||this.ctx.state!=='running'||this.muted)return;
     const scale=between(.88,1.11);
     switch(kind){
+      case 'ui':
+        this.burst(680*scale,.82,.033,.115,{attack:.008,pan:0,ambient:true});
+        this.partial([224*scale,188*scale,154*scale],.023,.14,{attack:.009,ambient:true});
+        this.partial(590*scale,.006,.19,{attack:.018,ambient:true});
+        break;
       case 'bubble':{
         const frequency=3.26/between(.0032,.020),dur=between(.04,.098);
         this.partial([frequency*1.18,frequency,frequency*.79,frequency*.64],.032*scale,dur,{attack:.005,pan:between(-.31,.30)});
@@ -133,7 +145,7 @@ export class PorchAudio {
       }
       case 'cricket':{
         const f=between(2520,4400),pan=between(-.86,.86),d=between(.029,.043);
-        for(let i=0;i<5;i++)this.burst(f,9,.033*scale,d,{pan,delay:i*between(.033,.046),attack:.008,ambient:true});
+        for(let i=0;i<5;i++)this.burst(f,9, .019*scale,d,{pan,delay:i*between(.033,.046),attack:.008,ambient:true});
         break;
       }
       case 'fire':{
@@ -182,9 +194,14 @@ export class PorchAudio {
     const now=this.ctx.currentTime, night=clamp(sky-1);
     const gust=.55+.26*Math.sin(time*.217+1.6)+.13*Math.sin(time*.61)+.063*Math.sin(time*1.78);
     const flutter=.71+.16*Math.sin(time*5.2)+.085*Math.cos(time*8.3);
-    this.air.gain.gain.setTargetAtTime(.043+gust*.079,now,.36);
+    this.air.gain.gain.setTargetAtTime(.037+gust*.067,now,.65);
+    this.airFar.gain.gain.setTargetAtTime(.028+gust*.051,now,.83);
+    this.airFar.filter.frequency.setTargetAtTime(250+gust*190,now,1.1);
+    this.valley.gain.gain.setTargetAtTime((.022+gust*.026)*(1-night*.25),now,.8);
+    this.brook.gain.gain.setTargetAtTime(.024+.012*Math.sin(time*.27),now,.9);
+    this.brook.filter.frequency.setTargetAtTime(1070+180*gust,now,.9);
     this.air.filter.frequency.setTargetAtTime(314+gust*235,now,.42);
-    this.leaves.gain.gain.setTargetAtTime((.014+gust*.038)*(1-night*.53)*flutter,now,.31);
+    this.leaves.gain.gain.setTargetAtTime((.014+gust*.033)*(1-night*.53)*flutter,now,.31);
     this.leaves.filter.frequency.setTargetAtTime(1020+gust*535,now,.41);
     this.focus.frequency.setTargetAtTime(lerp(12600,1200,ritual),now,.25);
     this.stream.gain.gain.setTargetAtTime(pour*.154*flutter,now,.042);
@@ -200,6 +217,6 @@ export class PorchAudio {
     if(stage===4)timed('bubble',between(.18,.89));
     if(pour>.025)timed('bubble',between(.19,.60));
     if(heat>.13)timed('fire',between(.23,.94)/heat);
-    timed('wood',between(30,64));
+    if(night<.5)timed('wood',between(38,76));
   }
 }
